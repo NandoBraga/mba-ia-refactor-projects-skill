@@ -3,6 +3,8 @@ const config = require('./config');
 const { Database } = require('./repositories/database');
 const createCheckoutService = require('./services/checkoutService');
 const createReportService = require('./services/reportService');
+const createUserService = require('./services/userService');
+const errorHandler = require('./middleware/errorHandler');
 const registerRoutes = require('./routes');
 
 async function createApp() {
@@ -13,8 +15,10 @@ async function createApp() {
     registerRoutes(app, {
         db,
         checkout: createCheckoutService(db),
-        report: createReportService(db)
+        report: createReportService(db),
+        user: createUserService(db)
     });
+    app.use(errorHandler);
     return app;
 }
 

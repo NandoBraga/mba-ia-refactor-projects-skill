@@ -1,4 +1,5 @@
 from flask import request, jsonify
+import math
 import models
 from database import get_db
 
@@ -115,10 +116,15 @@ def buscar_produtos():
         preco_min = request.args.get("preco_min", None)
         preco_max = request.args.get("preco_max", None)
 
-        if preco_min:
-            preco_min = float(preco_min)
-        if preco_max:
-            preco_max = float(preco_max)
+        try:
+            preco_min = float(preco_min) if preco_min not in (None, "") else None
+            preco_max = float(preco_max) if preco_max not in (None, "") else None
+        except ValueError:
+            return jsonify({"erro": "Faixa de preço inválida"}), 400
+        if any(value is not None and not math.isfinite(value) for value in (preco_min, preco_max)):
+            return jsonify({"erro": "Faixa de preço inválida"}), 400
+        if preco_min is not None and preco_max is not None and preco_min > preco_max:
+            return jsonify({"erro": "Preço mínimo maior que preço máximo"}), 400
 
         resultados = models.buscar_produtos(termo, categoria, preco_min, preco_max)
         return jsonify({"dados": resultados, "total": len(resultados), "sucesso": True}), 200

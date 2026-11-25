@@ -158,6 +158,7 @@ class UserService:
             raise ServiceError('Credenciais inválidas', 401)
         if not user.active:
             raise ServiceError('Usuário inativo', 403)
+        db.session.commit()
 
         return {
             'message': 'Login realizado com sucesso',

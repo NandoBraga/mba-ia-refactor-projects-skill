@@ -16,8 +16,8 @@
 | CRITICAL | 2 |
 | HIGH | 2 |
 | MEDIUM | 2 |
-| LOW | 0 |
-| **Total** | **6** |
+| LOW | 2 |
+| **Total** | **8** |
 
 ## Findings
 
@@ -56,6 +56,18 @@
 - Evidência: a classe inicializa banco e seeds, define schema e registra handlers com regras de checkout, pagamentos e relatórios.
 - Impacto: responsabilidades não podem ser testadas/alteradas isoladamente e erros de fluxo se misturam ao transporte.
 - Recomendação: separar composição e conexão, rotas/controllers e serviços de checkout/relatório; manter transações para matrícula e pagamento.
+
+### [LOW] Nomes de variáveis opacos nos fluxos de domínio
+- Local: `src/AppManager.js` (baseline)
+- Evidência: identificadores como `u`, `e`, `p`, `cid` e `cc` não comunicavam o significado dos dados.
+- Impacto: aumenta o custo de leitura e revisão de regras de checkout e relatórios.
+- Recomendação: usar nomes semânticos; a extração em serviços/controllers eliminou os identificadores ambíguos desses fluxos.
+
+### [LOW] Estados de pagamento eram strings mágicas
+- Local: serviços de checkout e relatório (baseline)
+- Evidência: estados `PAID` e `DENIED` eram comparados como literais em mais de um módulo.
+- Impacto: divergências de grafia podem causar inconsistência entre checkout e relatórios.
+- Recomendação: centralizar valores em constantes; corrigido em `src/config/paymentStatus.js`.
 
 ## APIs deprecated
 

@@ -1,5 +1,7 @@
 # Auditoria arquitetural — task-manager-api (reexecução)
 
+> A versão consolidada da auditoria e dos achados de baseline está em [`../../reports/audit-project-3.md`](../../reports/audit-project-3.md). As notas históricas abaixo antecedem o controle de acesso adicionado nesta reexecução.
+
 - **Data:** 2026-11-24
 - **Stack:** Python; Flask 3.0.0, Flask-SQLAlchemy 3.1.1 e Flask-CORS 4.0.0, conforme `requirements.txt`.
 - **Domínio:** gerenciamento de tarefas, usuários, categorias e relatórios.

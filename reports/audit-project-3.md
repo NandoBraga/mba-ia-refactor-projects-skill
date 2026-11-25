@@ -16,8 +16,8 @@
 | CRITICAL | 1 |
 | HIGH | 3 |
 | MEDIUM | 1 |
-| LOW | 0 |
-| **Total** | **5** |
+| LOW | 2 |
+| **Total** | **7** |
 
 ## Findings
 
@@ -53,6 +53,18 @@
 - Impacto: número de consultas cresce com os registros retornados.
 - Recomendação: usar eager loading, agregações e consultas agrupadas com joins; paginar listagens extensas.
 
+### [LOW] Retornos booleanos tinham ramificação redundante
+- Local: `models/task.py::validate_status`; `models/user.py::is_admin` (baseline)
+- Evidência: ambos usavam `if/else` para retornar diretamente o resultado de uma expressão booleana.
+- Impacto: acrescenta linhas e caminhos sem alterar o comportamento.
+- Recomendação: retornar a expressão diretamente; simplificado.
+
+### [HIGH] Endpoints não validavam token nem limitavam acesso aos próprios dados
+- Local: `routes/task_routes.py`, `routes/user_routes.py`, `routes/report_routes.py` (baseline)
+- Evidência: endpoints aceitavam requisições sem validar token, e operações de tarefas/relatórios não impunham escopo por usuário.
+- Impacto: acesso anônimo ou entre usuários podia expor e alterar dados.
+- Recomendação: validar token assinado com expiração, aplicar autorização por papel e escopo de propriedade; implementado com `utils/auth.py` e guards das rotas.
+
 ## APIs deprecated
 
 A API legada `Query.get()` foi identificada; a versão exata de SQLAlchemy em uso não está travada no `requirements.txt`, então a severidade é MEDIUM e a compatibilidade deve ser conferida no ambiente resolvido antes da migração.
@@ -65,12 +77,6 @@ A API legada `Query.get()` foi identificada; a versão exata de SQLAlchemy em us
 - Compilação passou para `routes/task_routes.py` e `services/task_service.py`.
 - Validados em banco temporário: `GET /health`, `GET /tasks`, `POST /tasks`, `GET /tasks/<id>`, `PUT /tasks/<id>`, `GET /tasks/search`, `GET /tasks/stats` e `DELETE /tasks/<id>`.
 
-## Reexecução da skill — 2026-11-24
-
-- A Fase 1 reconfirmou Python + Flask 3.0.0, Flask-SQLAlchemy 3.1.1 e SQLite para o Task Manager.
-- A auditoria atualizada está separada em [`task-manager-api/reports/audit-task-manager-api.md`](../task-manager-api/reports/audit-task-manager-api.md).
-- Na Fase 3, relatórios e usuários também foram extraídos para `ReportService` e `UserService`; as rotas agora fazem somente a fronteira HTTP e o mapeamento das respostas.
-- A validação desta reexecução foi estática. Python não está disponível e o daemon Docker não iniciou; compile, boot e chamadas de endpoint ficaram sem validação.
 
 ## Reexecução da skill — 2026-11-24
 

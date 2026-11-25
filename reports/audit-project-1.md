@@ -14,10 +14,10 @@
 | Severidade | Quantidade |
 |---|---:|
 | CRITICAL | 2 |
-| HIGH | 2 |
-| MEDIUM | 1 |
-| LOW | 1 |
-| **Total** | **6** |
+| HIGH | 3 |
+| MEDIUM | 2 |
+| LOW | 2 |
+| **Total** | **9** |
 
 ## Findings
 
@@ -56,6 +56,24 @@
 - Evidência: o mesmo módulo reúne consultas e transformação de produtos, usuários/autenticação, pedidos/estoque e relatório de vendas.
 - Impacto: mudanças e testes ficam acoplados entre domínios.
 - Recomendação: separar módulos/repositórios por domínio e mover fluxo de negócio para serviços/casos de uso, preservando os contratos atuais.
+
+### [LOW] Limites de desconto eram valores mágicos
+- Local: `models.py:151` (baseline)
+- Evidência: os limites `10000`, `5000` e `1000` definiam faixas de desconto diretamente na regra.
+- Impacto: alterar política comercial exige localizar e entender valores sem nome semântico.
+- Recomendação: declarar faixas nomeadas/configuráveis; corrigido com `SALES_DISCOUNT_TIERS`.
+
+### [HIGH] Endpoint de reset de banco sem autenticação
+- Local: `app.py` (baseline; movido para `routes.py`)
+- Evidência: `POST /admin/reset-db` apagava tabelas sem verificar identidade ou papel administrativo.
+- Impacto: qualquer cliente com acesso podia destruir os dados.
+- Recomendação: restringir a operação administrativa; agora exige `X-Admin-Key` e configuração `ADMIN_API_KEY`.
+
+### [MEDIUM] Busca de preço devolvia erro interno para entrada inválida
+- Local: `controllers.py::buscar_produtos` (baseline)
+- Evidência: conversão direta de `preco_min`/`preco_max` podia lançar exceção e resultar em HTTP 500.
+- Impacto: entrada de cliente inválida era tratada como falha interna.
+- Recomendação: validar finitude e faixa e responder 400; corrigido.
 
 ## APIs deprecated
 

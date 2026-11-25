@@ -37,10 +37,7 @@ class Task(db.Model):
 
     def validate_status(self, new_status):
         valid = ['pending', 'in_progress', 'done', 'cancelled']
-        if new_status in valid:
-            return True
-        else:
-            return False
+        return new_status in valid
 
     def validate_priority(self, p):
         if p >= 1 and p <= 5:

@@ -37,7 +37,4 @@ class User(db.Model):
         return valid
 
     def is_admin(self):
-        if self.role == 'admin':
-            return True
-        else:
-            return False
+        return self.role == 'admin'

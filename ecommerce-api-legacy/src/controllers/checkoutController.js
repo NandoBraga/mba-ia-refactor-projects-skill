@@ -10,8 +10,7 @@ function createCheckoutController(checkoutService) {
             });
             return res.status(result.status).json(result.body);
         } catch (error) {
-            console.error('Checkout failed:', error.message);
-            return res.status(500).send('Erro interno');
+            return next(error);
         }
     };
 }

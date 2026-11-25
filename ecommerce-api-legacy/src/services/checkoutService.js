@@ -1,4 +1,5 @@
 const { hashPassword, verifyPassword } = require('../repositories/database');
+const PAYMENT_STATUS = require('../config/paymentStatus');
 
 function createCheckoutService(db) {
     return {
@@ -19,8 +20,8 @@ function createCheckoutService(db) {
                 user = { id: result.id, name, email };
             }
 
-            const status = String(card).startsWith('4') ? 'PAID' : 'DENIED';
-            if (status === 'DENIED') return { status: 400, body: 'Pagamento recusado' };
+            const status = String(card).startsWith('4') ? PAYMENT_STATUS.PAID : PAYMENT_STATUS.DENIED;
+            if (status === PAYMENT_STATUS.DENIED) return { status: 400, body: 'Pagamento recusado' };
 
             const enrollment = await db.run('INSERT INTO enrollments (user_id, course_id) VALUES (?, ?)', [user.id, courseId]);
             await db.run('INSERT INTO payments (enrollment_id, amount, status) VALUES (?, ?, ?)', [enrollment.id, course.price, status]);

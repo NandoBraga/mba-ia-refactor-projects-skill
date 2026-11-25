@@ -362,6 +362,7 @@ desafio-skills/
 - MEDIUM — padrão N+1 na montagem de pedidos.
 - MEDIUM — `controllers.py::buscar_produtos` converte `preco_min` e `preco_max` com `float()` e trata a entrada inválida como erro genérico, devolvendo HTTP 500 em vez de erro de entrada 400.
 - LOW — responsabilidades de quatro domínios concentradas em `models.py`.
+- LOW — limites de desconto (`10000`, `5000`, `1000`) estavam como valores literais na regra de vendas.
 
 ### ecommerce-api-legacy
 
@@ -371,6 +372,8 @@ desafio-skills/
 - HIGH — relatório financeiro administrativo sem autorização.
 - MEDIUM — relatório financeiro em loops com consultas encadeadas.
 - MEDIUM — `AppManager` mistura banco, schema, rotas e domínio.
+- LOW — variáveis de domínio com nomes opacos (`u`, `e`, `p`, `cid`, `cc`) dificultavam a leitura dos fluxos.
+- LOW — estados de pagamento (`PAID` e `DENIED`) repetidos como strings literais.
 
 ### task-manager-api
 
@@ -380,6 +383,7 @@ desafio-skills/
 - HIGH — regras de tarefa concentradas em rotas de Flask; corrigidas extraindo `TaskService`.
 - MEDIUM — consultas N+1 em listagens e relatórios.
 - MEDIUM — uso de `Query.get()` legada antes da migração para `db.session.get()`.
+- LOW — `Task.validate_status` e `User.is_admin` usavam ramos `if/else` redundantes para retornar booleanos.
 
 ## B) Construção da Skill
 
@@ -391,11 +395,11 @@ A Fase 3 reforça que handlers não devem validar regras de domínio, executar O
 
 | Projeto | Findings iniciais | Resultado da Fase 3 |
 |---|---:|---|
-| `code-smells-project` | 6 | SQL e configuração endurecidos; senhas protegidas; endpoints principais validados |
-| `ecommerce-api-legacy` | 6 | estrutura MVC criada em config/repository/service/controller/route; Node runtime indisponível |
-| `task-manager-api` | 6 | `TaskService`, `UserService` e `ReportService` aplicados; validação de runtime pendente nesta reexecução |
+| `code-smells-project` | 9 | SQL e configuração endurecidos; senha protegida; reset autenticado e filtros de preço validados por revisão estática |
+| `ecommerce-api-legacy` | 8 | estrutura em config/repository/service/controller/route, exclusão protegida e middleware central; Node runtime indisponível |
+| `task-manager-api` | 7 | `TaskService`, `UserService`, `ReportService` e controle de acesso aplicados; validação de runtime pendente nesta reexecução |
 
-Na reexecução solicitada em 24/11/2026, a revisão estática confirmou que as rotas de usuários e relatórios não contêm mais consultas ORM nem cálculos de domínio. Não foi possível repetir boot e chamadas aos endpoints: Python não está disponível neste ambiente.
+Na reexecução solicitada em 24/11/2026, a revisão estática confirmou que as rotas de usuários e relatórios não contêm mais consultas ORM nem cálculos de domínio. Também foram adicionados guards de autenticação/escopo e tratamento central de exceções no Task Manager. Não foi possível repetir boot e chamadas aos endpoints: Python/Node.js não estão disponíveis neste ambiente e o daemon Docker não iniciou. Os relatórios da Fase 2 e Fase 3 estão em cada diretório `reports/` de projeto; os relatórios consolidados também ficam em `reports/audit-project-{1,2,3}.md`.
 
 ## D) Como Executar
 

@@ -1,6 +1,7 @@
 from database import get_db
 from werkzeug.security import check_password_hash, generate_password_hash
 
+SALES_DISCOUNT_TIERS = ((10000, 0.10), (5000, 0.05), (1000, 0.02))
 
 def _produto(row):
     return {
@@ -146,13 +147,10 @@ def relatorio_vendas():
     pendentes = db.execute("SELECT COUNT(*) FROM pedidos WHERE status = ?", ("pendente",)).fetchone()[0]
     aprovados = db.execute("SELECT COUNT(*) FROM pedidos WHERE status = ?", ("aprovado",)).fetchone()[0]
     cancelados = db.execute("SELECT COUNT(*) FROM pedidos WHERE status = ?", ("cancelado",)).fetchone()[0]
-    desconto = 0
-    if faturamento > 10000:
-        desconto = faturamento * 0.1
-    elif faturamento > 5000:
-        desconto = faturamento * 0.05
-    elif faturamento > 1000:
-        desconto = faturamento * 0.02
+    desconto = next(
+        (faturamento * rate for threshold, rate in SALES_DISCOUNT_TIERS if faturamento > threshold),
+        0,
+    )
     return {
         "total_pedidos": total_pedidos, "faturamento_bruto": round(faturamento, 2),
         "desconto_aplicavel": round(desconto, 2), "faturamento_liquido": round(faturamento - desconto, 2),

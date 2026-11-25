@@ -1,5 +1,13 @@
 # Refactor Arch — Fase 3 — task-manager-api (reexecução)
 
+## Atualização 24/11/2026
+
+- `TaskService`, `UserService` e `ReportService` concentram operações de domínio e acesso aos dados; rotas de usuários e relatórios não executam consultas ORM nem cálculos de atraso.
+- Token assinado com validade temporal é exigido nas rotas protegidas; signup não pode atribuir papel privilegiado e o acesso às tarefas é limitado por usuário/papel.
+- Handlers centrais em `app.py` mapeiam erros de serviço e exceções inesperadas.
+- O fallback MD5 permanece para migração gradual de senhas existentes; login regrava hash moderno após autenticação bem-sucedida.
+- Validação desta reexecução foi estática. Python e daemon Docker indisponíveis; boot e endpoints não foram reexecutados.
+
 ## Alterações
 
 - Criado `services/service_error.py` para compartilhar erros de caso de uso entre serviços e rotas.

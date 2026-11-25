@@ -2,6 +2,8 @@
 
 API de E-commerce em Python/Flask usada como entrada do desafio `refactor-arch`.
 
+O entry point `app.py` configura a aplicação; `routes.py` registra os endpoints; `controllers.py` traduz HTTP e delega operações; `models.py` concentra operações de persistência; `database.py` gerencia SQLite. Configure segredos e origens conforme `.env.example`. O endpoint `POST /admin/reset-db` exige o header `X-Admin-Key` igual a `ADMIN_API_KEY`.
+
 ## Como rodar
 
 ```bash

@@ -7,6 +7,7 @@ from models.category import Category
 from models.task import Task
 from models.user import User
 from services.service_error import ServiceError
+from utils.auth import is_privileged
 
 
 class TaskService:
@@ -24,17 +25,26 @@ class TaskService:
         data['category_name'] = task.category.name if task.category else None
         return data
 
-    def list(self):
-        tasks = Task.query.options(joinedload(Task.user), joinedload(Task.category)).all()
+    def list(self, actor):
+        query = Task.query.options(joinedload(Task.user), joinedload(Task.category))
+        if not is_privileged(actor):
+            query = query.filter_by(user_id=actor.id)
+        tasks = query.all()
         return [self._serialize(task) for task in tasks]
 
-    def get(self, task_id):
+    def _get_accessible_task(self, task_id, actor):
         task = db.session.get(Task, task_id)
         if not task:
             raise ServiceError('Task não encontrada', 404)
+        if not is_privileged(actor) and task.user_id != actor.id:
+            raise ServiceError('Acesso negado', 403)
+        return task
+
+    def get(self, task_id, actor):
+        task = self._get_accessible_task(task_id, actor)
         return self._serialize(task)
 
-    def create(self, data):
+    def create(self, data, actor):
         if not data:
             raise ServiceError('Dados inválidos')
         title = data.get('title')
@@ -52,7 +62,7 @@ class TaskService:
         if not isinstance(priority, int) or priority < 1 or priority > 5:
             raise ServiceError('Prioridade deve ser entre 1 e 5')
 
-        user_id = data.get('user_id')
+        user_id = data.get('user_id') if is_privileged(actor) else actor.id
         category_id = data.get('category_id')
         if user_id and not db.session.get(User, user_id):
             raise ServiceError('Usuário não encontrado', 404)
@@ -81,10 +91,8 @@ class TaskService:
         db.session.refresh(task)
         return self._serialize(task)
 
-    def update(self, task_id, data):
-        task = db.session.get(Task, task_id)
-        if not task:
-            raise ServiceError('Task não encontrada', 404)
+    def update(self, task_id, data, actor):
+        task = self._get_accessible_task(task_id, actor)
         if not data:
             raise ServiceError('Dados inválidos')
 
@@ -105,6 +113,8 @@ class TaskService:
                 raise ServiceError('Prioridade deve ser entre 1 e 5')
             task.priority = data['priority']
         if 'user_id' in data:
+            if not is_privileged(actor) and data['user_id'] != actor.id:
+                raise ServiceError('Acesso negado', 403)
             if data['user_id'] and not db.session.get(User, data['user_id']):
                 raise ServiceError('Usuário não encontrado', 404)
             task.user_id = data['user_id']
@@ -128,15 +138,15 @@ class TaskService:
         db.session.refresh(task)
         return self._serialize(task)
 
-    def delete(self, task_id):
-        task = db.session.get(Task, task_id)
-        if not task:
-            raise ServiceError('Task não encontrada', 404)
+    def delete(self, task_id, actor):
+        task = self._get_accessible_task(task_id, actor)
         db.session.delete(task)
         db.session.commit()
 
-    def search(self, query='', status='', priority='', user_id=''):
+    def search(self, query='', status='', priority='', user_id='', actor=None):
         tasks = Task.query
+        if actor and not is_privileged(actor):
+            tasks = tasks.filter(Task.user_id == actor.id)
         if query:
             tasks = tasks.filter(db.or_(Task.title.like(f'%{query}%'), Task.description.like(f'%{query}%')))
         if status:
@@ -147,8 +157,11 @@ class TaskService:
             tasks = tasks.filter(Task.user_id == int(user_id))
         return [self._serialize(task) for task in tasks.all()]
 
-    def stats(self):
-        tasks = Task.query.all()
+    def stats(self, actor):
+        query = Task.query
+        if not is_privileged(actor):
+            query = query.filter_by(user_id=actor.id)
+        tasks = query.all()
         total = len(tasks)
         counts = {status: sum(task.status == status for task in tasks) for status in self.VALID_STATUSES}
         overdue = sum(self._overdue(task) for task in tasks)

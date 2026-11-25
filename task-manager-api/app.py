@@ -1,10 +1,12 @@
-from flask import Flask
+from flask import Flask, jsonify
 from flask_cors import CORS
+from werkzeug.exceptions import HTTPException
 from database import db
 from config import CORS_ORIGINS, DATABASE_URI, DEBUG, SECRET_KEY
 from routes.task_routes import task_bp
 from routes.user_routes import user_bp
 from routes.report_routes import report_bp
+from services.service_error import ServiceError
 import os, sys, json, datetime
 
 app = Flask(__name__)
@@ -21,6 +23,19 @@ db.init_app(app)
 app.register_blueprint(task_bp)
 app.register_blueprint(user_bp)
 app.register_blueprint(report_bp)
+
+
+@app.errorhandler(ServiceError)
+def handle_service_error(error):
+    return jsonify({'error': str(error)}), error.status
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_error(error):
+    if isinstance(error, HTTPException):
+        return error
+    app.logger.exception('Unhandled application error', exc_info=error)
+    return jsonify({'error': 'Erro interno'}), 500
 
 @app.route('/health')
 def health():

@@ -2,9 +2,11 @@ const express = require('express');
 const config = require('../config');
 const createCheckoutController = require('../controllers/checkoutController');
 const createReportController = require('../controllers/reportController');
+const createUserController = require('../controllers/userController');
 
 function registerRoutes(app, services) {
     const router = express.Router();
+    const userController = createUserController(services.user);
     router.post('/checkout', createCheckoutController(services.checkout));
     router.get('/admin/financial-report', (req, res, next) => {
         if (!config.adminApiKey || req.get('x-admin-key') !== config.adminApiKey) {
@@ -12,16 +14,11 @@ function registerRoutes(app, services) {
         }
         return createReportController(services.report)(req, res, next);
     });
-    router.delete('/users/:id', async (req, res) => {
+    router.delete('/users/:id', async (req, res, next) => {
         if (!config.adminApiKey || req.get('x-admin-key') !== config.adminApiKey) {
             return res.status(401).send('Não autorizado');
         }
-        try {
-            await services.db.run('DELETE FROM users WHERE id = ?', [req.params.id]);
-            return res.send('Usuário deletado');
-        } catch (error) {
-            return res.status(500).send('Erro interno');
-        }
+        return userController(req, res, next);
     });
     app.use('/api', router);
 }
