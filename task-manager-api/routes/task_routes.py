@@ -1,6 +1,7 @@
 from flask import Blueprint, request, jsonify
 
-from services.task_service import TaskService, ServiceError
+from services.task_service import TaskService
+from services.service_error import ServiceError
 
 
 task_bp = Blueprint('tasks', __name__)

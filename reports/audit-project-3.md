@@ -64,3 +64,17 @@ A API legada `Query.get()` foi identificada; a versão exata de SQLAlchemy em us
 - `routes/task_routes.py` foi reduzido a leitura HTTP e tradução de respostas/erros.
 - Compilação passou para `routes/task_routes.py` e `services/task_service.py`.
 - Validados em banco temporário: `GET /health`, `GET /tasks`, `POST /tasks`, `GET /tasks/<id>`, `PUT /tasks/<id>`, `GET /tasks/search`, `GET /tasks/stats` e `DELETE /tasks/<id>`.
+
+## Reexecução da skill — 2026-11-24
+
+- A Fase 1 reconfirmou Python + Flask 3.0.0, Flask-SQLAlchemy 3.1.1 e SQLite para o Task Manager.
+- A auditoria atualizada está separada em [`task-manager-api/reports/audit-task-manager-api.md`](../task-manager-api/reports/audit-task-manager-api.md).
+- Na Fase 3, relatórios e usuários também foram extraídos para `ReportService` e `UserService`; as rotas agora fazem somente a fronteira HTTP e o mapeamento das respostas.
+- A validação desta reexecução foi estática. Python não está disponível e o daemon Docker não iniciou; compile, boot e chamadas de endpoint ficaram sem validação.
+
+## Reexecução da skill — 2026-11-24
+
+- A Fase 1 reconfirmou Python + Flask 3.0.0, Flask-SQLAlchemy 3.1.1 e SQLite para o Task Manager.
+- A auditoria atualizada está separada em [`task-manager-api/reports/audit-task-manager-api.md`](../task-manager-api/reports/audit-task-manager-api.md).
+- Na Fase 3, relatórios e usuários também foram extraídos para `ReportService` e `UserService`; as rotas agora fazem somente a fronteira HTTP e o mapeamento das respostas.
+- A validação desta reexecução foi estática. Python não está disponível e o daemon Docker não iniciou; compile, boot e chamadas de endpoint ficaram sem validação.

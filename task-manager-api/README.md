@@ -2,6 +2,8 @@
 
 API de Task Manager em Python/Flask usada como entrada do desafio `refactor-arch`. Diferente dos outros projetos, este já possui alguma separação de camadas (`models/`, `routes/`, `services/`, `utils/`), mas ainda contém problemas arquiteturais e de qualidade.
 
+As rotas ficam na camada HTTP e delegam regras e persistência aos serviços `TaskService`, `ReportService` e `UserService`, em `services/`.
+
 ## Como rodar
 
 ```bash

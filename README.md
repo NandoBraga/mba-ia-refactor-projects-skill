@@ -360,6 +360,7 @@ desafio-skills/
 - CRITICAL/HIGH — segredo de sessão hardcoded, debug habilitado e detalhes sensíveis expostos no health check.
 - HIGH — senhas em texto puro ou sem proteção adequada e incluídas em respostas.
 - MEDIUM — padrão N+1 na montagem de pedidos.
+- MEDIUM — `controllers.py::buscar_produtos` converte `preco_min` e `preco_max` com `float()` e trata a entrada inválida como erro genérico, devolvendo HTTP 500 em vez de erro de entrada 400.
 - LOW — responsabilidades de quatro domínios concentradas em `models.py`.
 
 ### ecommerce-api-legacy
@@ -384,7 +385,7 @@ desafio-skills/
 
 A skill está organizada em `SKILL.md` e referências para análise, catálogo, template, guidelines MVC e playbook. O catálogo exige evidência concreta e o playbook inclui agora o padrão `Rotas Flask concentrando regras e persistência → casos de uso em serviço`.
 
-A Fase 3 reforça que handlers não devem validar regras de domínio, executar ORM/commits, calcular estatísticas ou montar serializações complexas. A extração aplicada no Task Manager criou `services/task_service.py`; `routes/task_routes.py` passou a delegar CRUD, busca e estatísticas.
+A Fase 3 reforça que handlers não devem validar regras de domínio, executar ORM/commits, calcular estatísticas ou montar serializações complexas. No Task Manager, `routes/task_routes.py` delega CRUD, busca e estatísticas a `TaskService`; as rotas de usuários e relatórios também delegam a `UserService` e `ReportService`.
 
 ## C) Resultados
 
@@ -392,7 +393,9 @@ A Fase 3 reforça que handlers não devem validar regras de domínio, executar O
 |---|---:|---|
 | `code-smells-project` | 6 | SQL e configuração endurecidos; senhas protegidas; endpoints principais validados |
 | `ecommerce-api-legacy` | 6 | estrutura MVC criada em config/repository/service/controller/route; Node runtime indisponível |
-| `task-manager-api` | 6 | hash/configuração/token corrigidos; `TaskService` aplicado; operações de tarefas validadas |
+| `task-manager-api` | 6 | `TaskService`, `UserService` e `ReportService` aplicados; validação de runtime pendente nesta reexecução |
+
+Na reexecução solicitada em 24/11/2026, a revisão estática confirmou que as rotas de usuários e relatórios não contêm mais consultas ORM nem cálculos de domínio. Não foi possível repetir boot e chamadas aos endpoints: Python não está disponível neste ambiente.
 
 ## D) Como Executar
 

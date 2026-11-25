@@ -6,12 +6,7 @@ from database import db
 from models.category import Category
 from models.task import Task
 from models.user import User
-
-
-class ServiceError(Exception):
-    def __init__(self, message, status=400):
-        super().__init__(message)
-        self.status = status
+from services.service_error import ServiceError
 
 
 class TaskService:
