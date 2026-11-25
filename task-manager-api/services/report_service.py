@@ -1,15 +1,16 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from database import db
 from models.category import Category
 from models.task import Task
 from models.user import User
 from services.service_error import ServiceError
+from utils.dates import utc_now_naive
 
 
 class ReportService:
     def summary(self):
-        now = datetime.utcnow()
+        now = utc_now_naive()
         seven_days_ago = now - timedelta(days=7)
         tasks = Task.query.all()
         users = User.query.all()
@@ -89,7 +90,7 @@ class ReportService:
             raise ServiceError('Usuário não encontrado', 404)
 
         tasks = Task.query.filter_by(user_id=user_id).all()
-        now = datetime.utcnow()
+        now = utc_now_naive()
         counts = {
             status: sum(task.status == status for task in tasks)
             for status in ('done', 'pending', 'in_progress', 'cancelled')

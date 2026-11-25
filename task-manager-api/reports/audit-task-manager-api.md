@@ -1,6 +1,18 @@
 # Auditoria arquitetural — task-manager-api (reexecução)
 
-> A versão consolidada da auditoria e dos achados de baseline está em [`../../reports/audit-project-3.md`](../../reports/audit-project-3.md). As notas históricas abaixo antecedem o controle de acesso adicionado nesta reexecução.
+> Este documento preserva o recorte da auditoria anterior, com quatro findings. A auditoria consolidada e atualizada, com os 10 achados do baseline, está em [`../../reports/audit-project-3.md`](../../reports/audit-project-3.md); use-a como referência para os totais e estado atual.
+
+## Resumo consolidado da auditoria atual
+
+| Severidade | Quantidade |
+|---|---:|
+| CRITICAL | 1 |
+| HIGH | 4 |
+| MEDIUM | 3 |
+| LOW | 2 |
+| **Total** | **10** |
+
+O relatório consolidado contém os findings ordenados, seus arquivos/linhas de baseline, recomendações e status de correção. Entre eles estão o segundo LOW por limites de prioridade mágicos e a migração de `datetime.utcnow()` para `utils/dates.py`.
 
 - **Data:** 2026-11-24
 - **Stack:** Python; Flask 3.0.0, Flask-SQLAlchemy 3.1.1 e Flask-CORS 4.0.0, conforme `requirements.txt`.
@@ -50,10 +62,10 @@
 - **Impacto:** contas que ainda não autenticaram mantêm hashes rápidos de quebrar caso o banco seja exposto.
 - **Recomendação:** planejar migração/expiração de contas legadas sem enfraquecer o fluxo de autenticação.
 
-## APIs deprecated e pontos não confirmados
+## APIs deprecated e pontos não confirmados (estado desta auditoria anterior)
 
-`datetime.utcnow()` ainda aparece nos models e serviços. O runtime Python não está disponível e a versão suportada não está fixada no manifesto; portanto, a depreciação para a versão efetiva não foi confirmada nesta auditoria.
+Na execução anterior, `datetime.utcnow()` não foi confirmado devido à falta de runtime. Na reexecução atual com Python 3.13.17 foi confirmado como deprecated e migrado para `utils/dates.py::utc_now_naive`; veja o relatório consolidado.
 
 ## Confirmação e escopo da Fase 3
 
-A Fase 3 foi solicitada explicitamente para extrair os casos de uso de relatórios e usuários. As demais findings, incluindo autenticação e a migração de hashes MD5, permanecem fora desse escopo e não foram alteradas.
+A nota acima registra o escopo original. Depois dela, a autenticação e os guards de autorização também foram implementados; o fallback MD5 permanece para migração gradual de contas legadas.

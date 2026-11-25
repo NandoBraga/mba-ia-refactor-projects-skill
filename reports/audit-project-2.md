@@ -58,13 +58,13 @@
 - Recomendação: separar composição e conexão, rotas/controllers e serviços de checkout/relatório; manter transações para matrícula e pagamento.
 
 ### [LOW] Nomes de variáveis opacos nos fluxos de domínio
-- Local: `src/AppManager.js` (baseline)
+- Local: `src/AppManager.js:29-33` (baseline)
 - Evidência: identificadores como `u`, `e`, `p`, `cid` e `cc` não comunicavam o significado dos dados.
 - Impacto: aumenta o custo de leitura e revisão de regras de checkout e relatórios.
 - Recomendação: usar nomes semânticos; a extração em serviços/controllers eliminou os identificadores ambíguos desses fluxos.
 
 ### [LOW] Estados de pagamento eram strings mágicas
-- Local: serviços de checkout e relatório (baseline)
+- Local: `src/AppManager.js:46,48,108` (baseline)
 - Evidência: estados `PAID` e `DENIED` eram comparados como literais em mais de um módulo.
 - Impacto: divergências de grafia podem causar inconsistência entre checkout e relatórios.
 - Recomendação: centralizar valores em constantes; corrigido em `src/config/paymentStatus.js`.
@@ -78,8 +78,9 @@ Nenhuma API deprecated foi confirmada nos arquivos inspecionados. O `package.jso
 - `AppManager` e `utils.js` foram substituídos por configuração, repositório, serviços, controllers e rotas.
 - Checkout usa `crypto.scryptSync`, não registra cartão/chave e exige senha.
 - Relatório financeiro usa consulta agrupada e exige `x-admin-key` configurado por ambiente.
-- Boot e endpoints não foram executados porque Node.js não está disponível no `PATH`.
+- Node.js 24.22.3/npm 11.19.1 e dependências instalados. Binding nativo `sqlite3` carregado explicitamente.
+- Sintaxe JavaScript passou; `createApp()` iniciou. Foram exercitados checkout válido (200) e inválido (400), relatório sem/com chave (401/200) e exclusão sem/com chave (401/200).
 
 ## Status da Fase 3
 
-Fase 3 executada após confirmação explícita. A validação de runtime permanece bloqueada pela ausência do Node.js.
+Fase 3 executada após confirmação explícita. Boot e smoke checks de todos os endpoints registrados passaram.

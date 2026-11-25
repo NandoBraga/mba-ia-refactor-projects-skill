@@ -381,9 +381,12 @@ desafio-skills/
 - HIGH — segredo hardcoded, debug e CORS permissivo.
 - HIGH — token previsível chamado de JWT sem assinatura/expiração.
 - HIGH — regras de tarefa concentradas em rotas de Flask; corrigidas extraindo `TaskService`.
+- HIGH — rotas protegidas não validavam token nem limitavam leitura/alteração aos dados permitidos por usuário/papel.
 - MEDIUM — consultas N+1 em listagens e relatórios.
 - MEDIUM — uso de `Query.get()` legada antes da migração para `db.session.get()`.
+- MEDIUM — `datetime.utcnow()` era usado em models, serviços e seed; a API está deprecated desde Python 3.12.
 - LOW — `Task.validate_status` e `User.is_admin` usavam ramos `if/else` redundantes para retornar booleanos.
+- LOW — limites de prioridade (`1` e `5`) estavam repetidos como literais na validação do model e do serviço.
 
 ## B) Construção da Skill
 
@@ -395,11 +398,11 @@ A Fase 3 reforça que handlers não devem validar regras de domínio, executar O
 
 | Projeto | Findings iniciais | Resultado da Fase 3 |
 |---|---:|---|
-| `code-smells-project` | 9 | SQL e configuração endurecidos; senha protegida; reset autenticado e filtros de preço validados por revisão estática |
-| `ecommerce-api-legacy` | 8 | estrutura em config/repository/service/controller/route, exclusão protegida e middleware central; Node runtime indisponível |
-| `task-manager-api` | 7 | `TaskService`, `UserService`, `ReportService` e controle de acesso aplicados; validação de runtime pendente nesta reexecução |
+| `code-smells-project` | 9 | Handler centralizado; compilação e todos os endpoints registrados validados com banco temporário |
+| `ecommerce-api-legacy` | 8 | Node 24, dependências e binding `sqlite3` instalados; boot e fluxos de checkout, relatório e exclusão validados |
+| `task-manager-api` | 10 | Serviços, autenticação e autorização aplicados; dependências instaladas e todos os endpoints registrados validados |
 
-Na reexecução solicitada em 24/11/2026, a revisão estática confirmou que as rotas de usuários e relatórios não contêm mais consultas ORM nem cálculos de domínio. Também foram adicionados guards de autenticação/escopo e tratamento central de exceções no Task Manager. Não foi possível repetir boot e chamadas aos endpoints: Python/Node.js não estão disponíveis neste ambiente e o daemon Docker não iniciou. Os relatórios da Fase 2 e Fase 3 estão em cada diretório `reports/` de projeto; os relatórios consolidados também ficam em `reports/audit-project-{1,2,3}.md`.
+Na reexecução de 24/11/2026, Python 3.13.17 e Node.js 24.22.3 foram instalados, assim como as dependências de cada projeto. A compilação passou nos projetos Python e a sintaxe JavaScript passou. Com bancos temporários, foram exercitados todos os endpoints registrados: no Projeto 1, CRUD de produtos/usuários/pedidos, login, busca, relatório, health, raiz, reset sem/com chave e handler central; no Projeto 2, checkout válido/inválido, relatório com/sem chave e exclusão com/sem chave; no Projeto 3, CRUD de tarefas/categorias/usuários, relatórios, autenticação e autorização. Os relatórios da Fase 2 e Fase 3 ficam nos diretórios `reports/` dos projetos e os consolidados em `reports/audit-project-{1,2,3}.md`.
 
 ## D) Como Executar
 

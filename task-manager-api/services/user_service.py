@@ -1,4 +1,3 @@
-from datetime import datetime
 import re
 
 from itsdangerous import URLSafeTimedSerializer
@@ -8,6 +7,7 @@ from database import db
 from models.task import Task
 from models.user import User
 from services.service_error import ServiceError
+from utils.dates import utc_now_naive
 
 
 class UserService:
@@ -124,7 +124,7 @@ class UserService:
         user = db.session.get(User, user_id)
         if not user:
             raise ServiceError('Usuário não encontrado', 404)
-        now = datetime.utcnow()
+        now = utc_now_naive()
         tasks = Task.query.filter_by(user_id=user_id).all()
         result = []
         for task in tasks:

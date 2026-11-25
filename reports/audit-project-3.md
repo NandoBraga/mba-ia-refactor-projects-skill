@@ -1,7 +1,7 @@
 # Relatório de Auditoria Arquitetural — Projeto 3
 
 - Projeto: `task-manager-api`
-- Data: 2026-10-28
+- Data: baseline 2026-10-28; reexecução 2026-11-24
 - Stack: Python; Flask 3.0.0; Flask-SQLAlchemy 3.1.1; Flask-CORS 4.0.0 (`requirements.txt`)
 - Escopo: 13 arquivos de aplicação/configuração inspecionados (`app.py`, `database.py`, `seed.py`, três models, três route modules, serviço de notificações, helpers e requirements)
 - Domínio: API Task Manager com usuários, tarefas, categorias e relatórios
@@ -14,10 +14,10 @@
 | Severidade | Quantidade |
 |---|---:|
 | CRITICAL | 1 |
-| HIGH | 3 |
-| MEDIUM | 1 |
+| HIGH | 4 |
+| MEDIUM | 3 |
 | LOW | 2 |
-| **Total** | **7** |
+| **Total** | **10** |
 
 ## Findings
 
@@ -45,7 +45,13 @@
 - Evidência atual: o blueprint só lê parâmetros/payload, delega ao `TaskService` e traduz retornos/erros HTTP; não contém `db.session`, consultas `Task.query`, criação de entidades ou serialização de tarefas.
 - Impacto resolvido: criação, consulta, atualização, busca e estatísticas ficam testáveis fora do contexto Flask e a validação/serialização está centralizada.
 - Validação: compilação passou; `GET /health`, `GET /tasks`, `POST /tasks`, `GET /tasks/<id>`, `PUT /tasks/<id>`, `GET /tasks/search`, `GET /tasks/stats` e `DELETE /tasks/<id>` retornaram sucesso em banco temporário.
-- Recomendação restante: aplicar o mesmo limite a rotas de usuários e relatórios para remover os outros concentradores.
+- Atualização: a extração também foi aplicada às rotas de usuários e relatórios, com `UserService` e `ReportService`.
+
+### [HIGH] Endpoints não validavam token nem limitavam acesso aos próprios dados
+- Local: `app.py:21-23`; `routes/task_routes.py:67`, `routes/user_routes.py:29,94,136,155`, `routes/report_routes.py:105` (baseline, commit `6d1ce62`)
+- Evidência: endpoints aceitavam requisições sem validar token, e operações de tarefas/relatórios não impunham escopo por usuário.
+- Impacto: acesso anônimo ou entre usuários podia expor e alterar dados.
+- Recomendação: validar token assinado com expiração, aplicar autorização por papel e escopo de propriedade; implementado com `utils/auth.py` e guards das rotas.
 
 ### [MEDIUM] Padrões N+1 em listagens e relatórios
 - Local: `routes/task_routes.py:14-57`; `routes/report_routes.py:53-68`, `157-165`; `routes/user_routes.py:10-25`
@@ -53,21 +59,33 @@
 - Impacto: número de consultas cresce com os registros retornados.
 - Recomendação: usar eager loading, agregações e consultas agrupadas com joins; paginar listagens extensas.
 
+### [MEDIUM] Uso da API legada `Query.get()`
+- Local: `routes/task_routes.py:42,51,67,117,122,158,188,195,227`; `routes/user_routes.py:29,94,136,155`; `routes/report_routes.py:105,192,213` (baseline, commit `6d1ce62`)
+- Evidência: chamadas `Task.query.get`, `User.query.get` e `Category.query.get` buscavam registros por chave primária.
+- Impacto: uso de API ORM legada; SQLAlchemy classifica `Query.get()` como legacy/deprecated.
+- Recomendação: migrar para `db.session.get(Model, id)`. Os serviços atuais usam essa alternativa, conforme a [documentação de migração SQLAlchemy](https://docs.sqlalchemy.org/en/20/orm/queryguide/query.html#sqlalchemy.orm.Query.get).
+
+### [MEDIUM] Uso de `datetime.utcnow()` deprecated
+- Local: `models/task.py:15-16,52`; `models/user.py:14`; `models/category.py:11`; `routes/task_routes.py:31,72,215,285`; `routes/user_routes.py:172`; `routes/report_routes.py:35,42,45,71,133`; `seed.py:66-74`; `utils/helpers.py:38` (baseline)
+- Evidência: geração de timestamps usava `datetime.utcnow()`, deprecated desde Python 3.12 ([documentação oficial Python 3.13](https://docs.python.org/3.13/library/datetime.html#datetime.datetime.utcnow)).
+- Impacto: uso de API obsoleta e timestamps ingênuos podem ser interpretados como horário local.
+- Recomendação: gerar UTC explícito e manter compatibilidade com as colunas SQLite existentes. Corrigido com `utils/dates.py::utc_now_naive`, que usa `datetime.now(timezone.utc)` e converte ao formato ingênuo UTC esperado pelo schema atual.
+
 ### [LOW] Retornos booleanos tinham ramificação redundante
 - Local: `models/task.py::validate_status`; `models/user.py::is_admin` (baseline)
 - Evidência: ambos usavam `if/else` para retornar diretamente o resultado de uma expressão booleana.
 - Impacto: acrescenta linhas e caminhos sem alterar o comportamento.
 - Recomendação: retornar a expressão diretamente; simplificado.
 
-### [HIGH] Endpoints não validavam token nem limitavam acesso aos próprios dados
-- Local: `routes/task_routes.py`, `routes/user_routes.py`, `routes/report_routes.py` (baseline)
-- Evidência: endpoints aceitavam requisições sem validar token, e operações de tarefas/relatórios não impunham escopo por usuário.
-- Impacto: acesso anônimo ou entre usuários podia expor e alterar dados.
-- Recomendação: validar token assinado com expiração, aplicar autorização por papel e escopo de propriedade; implementado com `utils/auth.py` e guards das rotas.
+### [LOW] Limites de prioridade eram números mágicos duplicados
+- Local: `models/task.py:12,46`; `routes/task_routes.py:104,113,182` (baseline, commit `6d1ce62`)
+- Evidência: limites 1 e 5 e default 3 eram literais na validação.
+- Impacto: alterações podiam deixar validações do model e do serviço divergentes.
+- Recomendação: nomear e compartilhar constantes; corrigido com `MIN_PRIORITY`, `MAX_PRIORITY` e `DEFAULT_PRIORITY`.
 
 ## APIs deprecated
 
-A API legada `Query.get()` foi identificada; a versão exata de SQLAlchemy em uso não está travada no `requirements.txt`, então a severidade é MEDIUM e a compatibilidade deve ser conferida no ambiente resolvido antes da migração.
+`Query.get()` foi identificada no baseline e migrada para `db.session.get(Model, id)`. O runtime da reexecução resolveu SQLAlchemy 2.1.9.
 
 ## Fase 3 — Reexecutada
 
@@ -76,11 +94,7 @@ A API legada `Query.get()` foi identificada; a versão exata de SQLAlchemy em us
 - `routes/task_routes.py` foi reduzido a leitura HTTP e tradução de respostas/erros.
 - Compilação passou para `routes/task_routes.py` e `services/task_service.py`.
 - Validados em banco temporário: `GET /health`, `GET /tasks`, `POST /tasks`, `GET /tasks/<id>`, `PUT /tasks/<id>`, `GET /tasks/search`, `GET /tasks/stats` e `DELETE /tasks/<id>`.
-
-
-## Reexecução da skill — 2026-11-24
-
-- A Fase 1 reconfirmou Python + Flask 3.0.0, Flask-SQLAlchemy 3.1.1 e SQLite para o Task Manager.
-- A auditoria atualizada está separada em [`task-manager-api/reports/audit-task-manager-api.md`](../task-manager-api/reports/audit-task-manager-api.md).
-- Na Fase 3, relatórios e usuários também foram extraídos para `ReportService` e `UserService`; as rotas agora fazem somente a fronteira HTTP e o mapeamento das respostas.
-- A validação desta reexecução foi estática. Python não está disponível e o daemon Docker não iniciou; compile, boot e chamadas de endpoint ficaram sem validação.
+- Em 24/11/2026, Python 3.13.17 e dependências instalados; `compileall` passou. Smoke checks: health 200, tasks sem token 401, signup 201 (papel forçado a `user`), login 200, tasks autenticado 200 e resumo administrativo para usuário comum 403.
+- `Task.validate_priority` e `TaskService` agora usam constantes `MIN_PRIORITY`, `MAX_PRIORITY` e `DEFAULT_PRIORITY` para as faixas antes literais.
+- `datetime.utcnow()` foi substituído por helper UTC compatível com os campos SQLite.
+- Todos os endpoints registrados foram exercitados com banco temporário; os status e fluxos estão documentados no relatório da Fase 3 do projeto.

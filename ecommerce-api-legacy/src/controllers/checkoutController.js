@@ -1,5 +1,5 @@
 function createCheckoutController(checkoutService) {
-    return async (req, res) => {
+    return async (req, res, next) => {
         try {
             const result = await checkoutService.checkout({
                 name: req.body.usr,

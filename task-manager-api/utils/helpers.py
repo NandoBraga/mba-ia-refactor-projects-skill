@@ -1,4 +1,5 @@
 from datetime import datetime
+from utils.dates import utc_now_naive
 import re
 import os
 import json
@@ -35,7 +36,7 @@ def generate_id():
 
 def log_action(action, details=None):
 
-    timestamp = datetime.utcnow()
+    timestamp = utc_now_naive()
     print(f"[{timestamp}] ACTION: {action}")
     if details:
         print(f"  DETAILS: {details}")

@@ -1,5 +1,6 @@
 from flask import Flask, jsonify
 from flask_cors import CORS
+from werkzeug.exceptions import HTTPException
 from database import get_db
 from config import CORS_ORIGINS, DEBUG, SECRET_KEY
 from routes import register_routes
@@ -12,6 +13,14 @@ if CORS_ORIGINS:
     CORS(app, origins=CORS_ORIGINS)
 
 register_routes(app)
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_error(error):
+    if isinstance(error, HTTPException):
+        return error
+    app.logger.exception("Unhandled application error")
+    return jsonify({"erro": "Erro interno"}), 500
 
 @app.route("/")
 def index():

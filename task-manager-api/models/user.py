@@ -1,7 +1,7 @@
 from database import db
-from datetime import datetime
 import hashlib
 from werkzeug.security import check_password_hash, generate_password_hash
+from utils.dates import utc_now_naive
 
 class User(db.Model):
     __tablename__ = 'users'
@@ -12,7 +12,7 @@ class User(db.Model):
     password = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(50), default='user')
     active = db.Column(db.Boolean, default=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utc_now_naive)
 
     def to_dict(self):
         return {

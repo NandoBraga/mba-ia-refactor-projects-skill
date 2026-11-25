@@ -3,10 +3,13 @@
 ## Atualização 24/11/2026
 
 - `TaskService`, `UserService` e `ReportService` concentram operações de domínio e acesso aos dados; rotas de usuários e relatórios não executam consultas ORM nem cálculos de atraso.
+- Limites de prioridade compartilham `MIN_PRIORITY`, `MAX_PRIORITY` e `DEFAULT_PRIORITY`; timestamps UTC usam `utils/dates.py` em vez de `datetime.utcnow()`.
 - Token assinado com validade temporal é exigido nas rotas protegidas; signup não pode atribuir papel privilegiado e o acesso às tarefas é limitado por usuário/papel.
 - Handlers centrais em `app.py` mapeiam erros de serviço e exceções inesperadas.
 - O fallback MD5 permanece para migração gradual de senhas existentes; login regrava hash moderno após autenticação bem-sucedida.
-- Validação desta reexecução foi estática. Python e daemon Docker indisponíveis; boot e endpoints não foram reexecutados.
+- Python 3.13.17 e dependências instalados em `.venv`; `compileall` passou.
+- `compileall` e test client com SQLite temporário passaram para todos os endpoints registrados: tarefas (CRUD, busca, estatísticas), usuários (cadastro/login, leitura/atualização/exclusão e tarefas do usuário), relatórios e categorias (CRUD).
+- Verificados também controles: tasks anônimo 401; signup sempre `user`; operações administrativas negadas a usuário comum (403) e permitidas após concessão de papel admin no banco temporário.
 
 ## Alterações
 
@@ -20,11 +23,10 @@
 ## Validação
 
 - Busca estática confirmou ausência de `Task.query`, `User.query`, `Category.query`, `db.session` e cálculos de data nas rotas de usuários e relatórios.
+- Python 3.13.17 e dependências instalados em `.venv`; `compileall` passou.
+- Test client com banco SQLite temporário exercitou todas as rotas registradas, incluindo autenticação, autorização e CRUD.
 - `git diff --check` e revisão do diff foram executados.
-- Python não está disponível no `PATH`, Docker não está conectado a um daemon e não há suite de testes no projeto. Não foi possível compilar os módulos, iniciar a aplicação ou chamar os endpoints nesta reexecução.
 
 ## Findings restantes
 
-- As rotas ainda não validam o token emitido no login.
-- O fallback de autenticação MD5 para usuários legados permanece.
-- `datetime.utcnow()` continua presente; a compatibilidade/depreciação não foi confirmada sem o runtime Python.
+- O fallback de autenticação MD5 permanece apenas para validar contas legadas e regravar o hash moderno após login válido; contas que não autenticarem ainda exigem migração planejada.

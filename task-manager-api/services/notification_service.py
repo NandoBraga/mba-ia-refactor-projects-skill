@@ -1,6 +1,6 @@
 import smtplib
 import os
-from datetime import datetime
+from utils.dates import utc_now_naive
 
 class NotificationService:
     def __init__(self):
@@ -33,7 +33,7 @@ class NotificationService:
             'type': 'task_assigned',
             'user_id': user.id,
             'task_id': task.id,
-            'timestamp': datetime.utcnow()
+            'timestamp': utc_now_naive()
         })
 
     def notify_task_overdue(self, user, task):

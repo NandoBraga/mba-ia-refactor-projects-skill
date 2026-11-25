@@ -4,10 +4,11 @@ from sqlalchemy.orm import joinedload
 
 from database import db
 from models.category import Category
-from models.task import Task
+from models.task import DEFAULT_PRIORITY, MAX_PRIORITY, MIN_PRIORITY, Task
 from models.user import User
 from services.service_error import ServiceError
 from utils.auth import is_privileged
+from utils.dates import utc_now_naive
 
 
 class TaskService:
@@ -16,7 +17,7 @@ class TaskService:
     def _overdue(self, task):
         if not task.due_date:
             return False
-        return task.status not in {'done', 'cancelled'} and task.due_date < datetime.utcnow()
+        return task.status not in {'done', 'cancelled'} and task.due_date < utc_now_naive()
 
     def _serialize(self, task):
         data = task.to_dict()
@@ -56,10 +57,10 @@ class TaskService:
             raise ServiceError('Título muito longo')
 
         status = data.get('status', 'pending')
-        priority = data.get('priority', 3)
+        priority = data.get('priority', DEFAULT_PRIORITY)
         if status not in self.VALID_STATUSES:
             raise ServiceError('Status inválido')
-        if not isinstance(priority, int) or priority < 1 or priority > 5:
+        if not isinstance(priority, int) or not MIN_PRIORITY <= priority <= MAX_PRIORITY:
             raise ServiceError('Prioridade deve ser entre 1 e 5')
 
         user_id = data.get('user_id') if is_privileged(actor) else actor.id
@@ -109,7 +110,7 @@ class TaskService:
                 raise ServiceError('Status inválido')
             task.status = data['status']
         if 'priority' in data:
-            if not isinstance(data['priority'], int) or data['priority'] < 1 or data['priority'] > 5:
+            if not isinstance(data['priority'], int) or not MIN_PRIORITY <= data['priority'] <= MAX_PRIORITY:
                 raise ServiceError('Prioridade deve ser entre 1 e 5')
             task.priority = data['priority']
         if 'user_id' in data:
@@ -133,7 +134,7 @@ class TaskService:
         if 'tags' in data:
             task.tags = ','.join(data['tags']) if isinstance(data['tags'], list) else data['tags']
 
-        task.updated_at = datetime.utcnow()
+        task.updated_at = utc_now_naive()
         db.session.commit()
         db.session.refresh(task)
         return self._serialize(task)
