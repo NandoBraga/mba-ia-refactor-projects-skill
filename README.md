@@ -390,7 +390,7 @@ desafio-skills/
 
 ## B) Construção da Skill
 
-A skill está organizada em `SKILL.md` e referências para análise, catálogo, template, guidelines MVC e playbook. O catálogo exige evidência concreta e o playbook inclui agora o padrão `Rotas Flask concentrando regras e persistência → casos de uso em serviço`.
+A skill está organizada em `SKILL.md` e referências para análise, protocolo reforçado da Fase 2, catálogo, template, guidelines MVC e playbook. O protocolo exige rastrear endpoints até persistência, revisar autorização, validação, transações e limites de consulta, ponderar severidade pelo impacto comprovado e reavaliar snapshots antigos. O playbook inclui quality gate por stack, contratos/validação e handlers administrativos, além do padrão `Rotas Flask concentrando regras e persistência → casos de uso em serviço`.
 
 A Fase 3 reforça que handlers não devem validar regras de domínio, executar ORM/commits, calcular estatísticas ou montar serializações complexas. No Task Manager, `routes/task_routes.py` delega CRUD, busca e estatísticas a `TaskService`; as rotas de usuários e relatórios também delegam a `UserService` e `ReportService`.
 

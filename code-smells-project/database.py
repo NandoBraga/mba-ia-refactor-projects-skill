@@ -1,15 +1,17 @@
 import sqlite3
-from config import DATABASE_PATH
+import secrets
+from flask import g
+from config import DATABASE_PATH, INITIAL_ADMIN_PASSWORD
 from werkzeug.security import generate_password_hash
 
-db_connection = None
 db_path = DATABASE_PATH
 
 def get_db():
-    global db_connection
+    db_connection = getattr(g, "_database", None)
     if db_connection is None:
-        db_connection = sqlite3.connect(db_path, check_same_thread=False)
+        db_connection = sqlite3.connect(db_path, timeout=10)
         db_connection.row_factory = sqlite3.Row
+        g._database = db_connection
         cursor = db_connection.cursor()
 
         cursor.execute("""
@@ -56,6 +58,8 @@ def get_db():
 
         cursor.execute("SELECT COUNT(*) FROM produtos")
         if cursor.fetchone()[0] == 0:
+            if INITIAL_ADMIN_PASSWORD and len(INITIAL_ADMIN_PASSWORD) < 12:
+                raise RuntimeError("INITIAL_ADMIN_PASSWORD deve ter pelo menos 12 caracteres")
             produtos = [
                 ("Notebook Gamer", "Notebook potente para jogos", 5999.99, 10, "informatica"),
                 ("Mouse Wireless", "Mouse sem fio ergonômico", 89.90, 50, "informatica"),
@@ -74,10 +78,11 @@ def get_db():
             )
 
             usuarios = [
-                ("Admin", "admin@loja.com", generate_password_hash("admin123"), "admin"),
-                ("João Silva", "joao@email.com", generate_password_hash("123456"), "cliente"),
-                ("Maria Santos", "maria@email.com", generate_password_hash("senha123"), "cliente"),
+                ("João Silva", "joao@email.com", generate_password_hash(secrets.token_urlsafe(32)), "cliente"),
+                ("Maria Santos", "maria@email.com", generate_password_hash(secrets.token_urlsafe(32)), "cliente"),
             ]
+            if INITIAL_ADMIN_PASSWORD:
+                usuarios.append(("Admin", "admin@loja.com", generate_password_hash(INITIAL_ADMIN_PASSWORD), "admin"))
             cursor.executemany(
                 "INSERT INTO usuarios (nome, email, senha, tipo) VALUES (?, ?, ?, ?)",
                 usuarios
@@ -94,3 +99,10 @@ def get_db():
             db_connection.commit()
 
     return db_connection
+
+
+def close_db():
+    db_connection = getattr(g, "_database", None)
+    if db_connection is not None:
+        db_connection.close()
+        g._database = None

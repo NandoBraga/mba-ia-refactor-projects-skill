@@ -18,6 +18,7 @@ Consulte as referências nesta ordem, conforme necessário: `references/project-
 
 ## Fase 2 — Auditoria (somente leitura)
 
+Antes de concluir, siga `references/phase-2-audit-protocol.md` e faça revisão cruzada de rotas, serviços, persistência, configuração e testes. Audite o código atual; não reutilize achados de relatórios pré-refatoração como se ainda estivessem abertos.
 1. Compare o código ao `anti-pattern-catalog.md`. Procure também APIs deprecated: confirme a obsolescência usando a versão instalada e fontes locais/documentação disponível; informe alternativa compatível. Não classifique API como deprecated só por ser antiga.
 2. Para cada ocorrência real, informe severidade, título, arquivo e linha(s), evidência concreta, impacto e recomendação. Não invente linhas; se não puder determinar uma linha exata, informe o símbolo/trecho e diga isso.
 3. Deduplicate causas iguais, separe ocorrências independentes e classifique por consequência observada. Gere o relatório conforme `report-template.md` em `reports/audit-project-{1,2,3}.md` somente se o usuário pediu relatório ou essa localização fizer parte da tarefa. Criar o relatório não autoriza mudanças no código.

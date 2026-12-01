@@ -47,6 +47,32 @@ def deletar_produto(id):
     return True
 
 
+def reset_database():
+    db = get_db()
+    try:
+        db.execute("DELETE FROM itens_pedido")
+        db.execute("DELETE FROM pedidos")
+        db.execute("DELETE FROM produtos")
+        db.execute("DELETE FROM usuarios")
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+
+def get_health_status():
+    db = get_db()
+    db.execute("SELECT 1")
+    return {
+        "database": "connected",
+        "counts": {
+            "produtos": db.execute("SELECT COUNT(*) FROM produtos").fetchone()[0],
+            "usuarios": db.execute("SELECT COUNT(*) FROM usuarios").fetchone()[0],
+            "pedidos": db.execute("SELECT COUNT(*) FROM pedidos").fetchone()[0],
+        },
+    }
+
+
 def _usuario(row):
     return {
         "id": row["id"], "nome": row["nome"], "email": row["email"],
@@ -80,56 +106,70 @@ def criar_usuario(nome, email, senha, tipo="cliente"):
     return cursor.lastrowid
 
 
-def criar_pedido(usuario_id, itens):
-    db = get_db()
-    total = 0
-    produtos = []
-    for item in itens:
-        produto = db.execute(
-            "SELECT id, nome, preco, estoque FROM produtos WHERE id = ?",
-            (item["produto_id"],),
-        ).fetchone()
-        if produto is None:
-            return {"erro": "Produto " + str(item["produto_id"]) + " não encontrado"}
-        if produto["estoque"] < item["quantidade"]:
-            return {"erro": "Estoque insuficiente para " + produto["nome"]}
-        produtos.append((item, produto))
-        total += produto["preco"] * item["quantidade"]
+def email_existe(email):
+    return get_db().execute(
+        "SELECT 1 FROM usuarios WHERE email = ? LIMIT 1",
+        (email,),
+    ).fetchone() is not None
 
+
+def get_produto_pedido(produto_id):
+    row = get_db().execute(
+        "SELECT id, nome, preco, estoque FROM produtos WHERE id = ?",
+        (produto_id,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def persistir_pedido(usuario_id, itens, total):
+    db = get_db()
     cursor = db.execute(
         "INSERT INTO pedidos (usuario_id, status, total) VALUES (?, ?, ?)",
         (usuario_id, "pendente", total),
     )
     pedido_id = cursor.lastrowid
-    for item, produto in produtos:
+    for item in itens:
         db.execute(
             "INSERT INTO itens_pedido (pedido_id, produto_id, quantidade, preco_unitario) VALUES (?, ?, ?, ?)",
-            (pedido_id, item["produto_id"], item["quantidade"], produto["preco"]),
+            (pedido_id, item["produto_id"], item["quantidade"], item["preco_unitario"]),
         )
-        db.execute(
-            "UPDATE produtos SET estoque = estoque - ? WHERE id = ?",
-            (item["quantidade"], item["produto_id"]),
+        updated = db.execute(
+            "UPDATE produtos SET estoque = estoque - ? WHERE id = ? AND estoque >= ?",
+            (item["quantidade"], item["produto_id"], item["quantidade"]),
         )
+        if updated.rowcount != 1:
+            db.rollback()
+            return {"erro": "Estoque insuficiente"}
     db.commit()
     return {"pedido_id": pedido_id, "total": total}
 
 
 def _pedidos(query, params):
     db = get_db()
-    pedidos = []
-    for row in db.execute(query, params).fetchall():
-        itens = db.execute(
-            "SELECT i.produto_id, p.nome AS produto_nome, i.quantidade, i.preco_unitario "
-            "FROM itens_pedido i LEFT JOIN produtos p ON p.id = i.produto_id "
-            "WHERE i.pedido_id = ?",
-            (row["id"],),
-        ).fetchall()
-        pedidos.append({
-            "id": row["id"], "usuario_id": row["usuario_id"], "status": row["status"],
-            "total": row["total"], "criado_em": row["criado_em"],
-            "itens": [dict(item) for item in itens],
+    rows = db.execute(
+        "SELECT pedido.id AS pedido_id, pedido.usuario_id, pedido.status, pedido.total, pedido.criado_em, "
+        "item.produto_id AS item_produto_id, produto.nome AS produto_nome, item.quantidade, item.preco_unitario "
+        f"FROM ({query}) AS pedido "
+        "LEFT JOIN itens_pedido AS item ON item.pedido_id = pedido.id "
+        "LEFT JOIN produtos AS produto ON produto.id = item.produto_id "
+        "ORDER BY pedido.id",
+        params,
+    ).fetchall()
+    pedidos = {}
+    for row in rows:
+        pedido = pedidos.setdefault(row["pedido_id"], {
+            "id": row["pedido_id"], "usuario_id": row["usuario_id"],
+            "status": row["status"], "total": row["total"],
+            "criado_em": row["criado_em"], "itens": [],
         })
-    return pedidos
+        if row["item_produto_id"] is not None:
+            pedido["itens"].append({
+                "produto_id": row["item_produto_id"],
+                "produto_nome": row["produto_nome"],
+                "quantidade": row["quantidade"],
+                "preco_unitario": row["preco_unitario"],
+            })
+    return list(pedidos.values())
 
 
 def get_pedidos_usuario(usuario_id):
@@ -162,9 +202,9 @@ def relatorio_vendas():
 
 def atualizar_status_pedido(pedido_id, novo_status):
     db = get_db()
-    db.execute("UPDATE pedidos SET status = ? WHERE id = ?", (novo_status, pedido_id))
+    cursor = db.execute("UPDATE pedidos SET status = ? WHERE id = ?", (novo_status, pedido_id))
     db.commit()
-    return True
+    return cursor.rowcount > 0
 
 
 def buscar_produtos(termo, categoria=None, preco_min=None, preco_max=None):

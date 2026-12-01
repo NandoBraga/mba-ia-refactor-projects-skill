@@ -1,7 +1,10 @@
-from flask import request, jsonify
+from flask import g, request, jsonify
 import math
 import models
-from database import get_db
+from security import issue_token
+from services.order_service import create_order, update_order_status
+from services.notification_service import notify_order_created, notify_order_status
+from config import APP_ENV
 
 
 def listar_produtos():
@@ -17,9 +20,9 @@ def buscar_produto(id):
         return jsonify({"erro": "Produto não encontrado", "sucesso": False}), 404
 
 def criar_produto():
-    dados = request.get_json()
+    dados = request.get_json(silent=True)
 
-    if not dados:
+    if not isinstance(dados, dict) or not dados:
         return jsonify({"erro": "Dados inválidos"}), 400
     if "nome" not in dados:
         return jsonify({"erro": "Nome é obrigatório"}), 400
@@ -34,6 +37,12 @@ def criar_produto():
     estoque = dados["estoque"]
     categoria = dados.get("categoria", "geral")
 
+    if isinstance(preco, bool) or not isinstance(preco, (int, float)) or not math.isfinite(preco):
+        return jsonify({"erro": "Preço inválido"}), 400
+    if type(estoque) is not int:
+        return jsonify({"erro": "Estoque inválido"}), 400
+    if not isinstance(nome, str):
+        return jsonify({"erro": "Nome inválido"}), 400
     if preco < 0:
         return jsonify({"erro": "Preço não pode ser negativo"}), 400
     if estoque < 0:
@@ -53,13 +62,13 @@ def criar_produto():
 
 
 def atualizar_produto(id):
-    dados = request.get_json()
+    dados = request.get_json(silent=True)
 
     produto_existente = models.get_produto_por_id(id)
     if not produto_existente:
         return jsonify({"erro": "Produto não encontrado"}), 404
 
-    if not dados:
+    if not isinstance(dados, dict) or not dados:
         return jsonify({"erro": "Dados inválidos"}), 400
     if "nome" not in dados:
         return jsonify({"erro": "Nome é obrigatório"}), 400
@@ -74,6 +83,12 @@ def atualizar_produto(id):
     estoque = dados["estoque"]
     categoria = dados.get("categoria", "geral")
 
+    if isinstance(preco, bool) or not isinstance(preco, (int, float)) or not math.isfinite(preco):
+        return jsonify({"erro": "Preço inválido"}), 400
+    if type(estoque) is not int:
+        return jsonify({"erro": "Estoque inválido"}), 400
+    if not isinstance(nome, str):
+        return jsonify({"erro": "Nome inválido"}), 400
     if preco < 0:
         return jsonify({"erro": "Preço não pode ser negativo"}), 400
     if estoque < 0:
@@ -125,9 +140,9 @@ def buscar_usuario(id):
         return jsonify({"erro": "Usuário não encontrado"}), 404
 
 def criar_usuario():
-    dados = request.get_json()
+    dados = request.get_json(silent=True)
 
-    if not dados:
+    if not isinstance(dados, dict) or not dados:
         return jsonify({"erro": "Dados inválidos"}), 400
 
     nome = dados.get("nome", "")
@@ -137,13 +152,19 @@ def criar_usuario():
     if not nome or not email or not senha:
         return jsonify({"erro": "Nome, email e senha são obrigatórios"}), 400
 
+    if not isinstance(senha, str) or len(senha) < 12:
+        return jsonify({"erro": "Senha deve ter pelo menos 12 caracteres"}), 400
+    if models.email_existe(email):
+        return jsonify({"erro": "Email já cadastrado"}), 409
+
     id = models.criar_usuario(nome, email, senha)
-    print("Usuário criado: " + email)
     return jsonify({"dados": {"id": id}, "sucesso": True}), 201
 
 
 def login():
-    dados = request.get_json()
+    dados = request.get_json(silent=True)
+    if not isinstance(dados, dict):
+        return jsonify({"erro": "Dados inválidos"}), 400
     email = dados.get("email", "")
     senha = dados.get("senha", "")
 
@@ -153,35 +174,28 @@ def login():
     usuario = models.login_usuario(email, senha)
     if usuario:
 
-        print("Login bem-sucedido: " + email)
-        return jsonify({"dados": usuario, "sucesso": True, "mensagem": "Login OK"}), 200
+        return jsonify({"dados": usuario, "sucesso": True, "mensagem": "Login OK", "token": issue_token(usuario)}), 200
     else:
-        print("Login falhou: " + email)
         return jsonify({"erro": "Email ou senha inválidos", "sucesso": False}), 401
 
 
 def criar_pedido():
-    dados = request.get_json()
+    dados = request.get_json(silent=True)
 
-    if not dados:
+    if not isinstance(dados, dict) or not dados:
         return jsonify({"erro": "Dados inválidos"}), 400
 
-    usuario_id = dados.get("usuario_id")
+    usuario_id = g.current_user["id"]
+    if g.current_user["tipo"] == "admin":
+        usuario_id = dados.get("usuario_id", usuario_id)
     itens = dados.get("itens", [])
 
-    if not usuario_id:
-        return jsonify({"erro": "Usuario ID é obrigatório"}), 400
-    if not itens or len(itens) == 0:
-        return jsonify({"erro": "Pedido deve ter pelo menos 1 item"}), 400
-
-    resultado = models.criar_pedido(usuario_id, itens)
+    resultado = create_order(usuario_id, itens)
 
     if "erro" in resultado:
         return jsonify({"erro": resultado["erro"], "sucesso": False}), 400
 
-    print("ENVIANDO EMAIL: Pedido " + str(resultado["pedido_id"]) + " criado para usuario " + str(usuario_id))
-    print("ENVIANDO SMS: Seu pedido foi recebido!")
-    print("ENVIANDO PUSH: Novo pedido recebido pelo sistema")
+    notify_order_created(resultado["pedido_id"], usuario_id)
 
     return jsonify({
         "dados": resultado,
@@ -200,18 +214,17 @@ def listar_todos_pedidos():
     return jsonify({"dados": pedidos, "sucesso": True}), 200
 
 def atualizar_status_pedido(pedido_id):
-    dados = request.get_json()
+    dados = request.get_json(silent=True)
+    if not isinstance(dados, dict):
+        return jsonify({"erro": "Dados inválidos"}), 400
     novo_status = dados.get("status", "")
 
-    if novo_status not in ["pendente", "aprovado", "enviado", "entregue", "cancelado"]:
-        return jsonify({"erro": "Status inválido"}), 400
+    resultado = update_order_status(pedido_id, novo_status)
+    if "erro" in resultado:
+        status = 404 if resultado.get("not_found") else 400
+        return jsonify({"erro": resultado["erro"]}), status
 
-    models.atualizar_status_pedido(pedido_id, novo_status)
-
-    if novo_status == "aprovado":
-        print("NOTIFICAÇÃO: Pedido " + str(pedido_id) + " foi aprovado! Preparar envio.")
-    if novo_status == "cancelado":
-        print("NOTIFICAÇÃO: Pedido " + str(pedido_id) + " cancelado. Devolver estoque.")
+    notify_order_status(pedido_id, novo_status)
 
     return jsonify({"sucesso": True, "mensagem": "Status atualizado"}), 200
 
@@ -221,25 +234,10 @@ def relatorio_vendas():
     return jsonify({"dados": relatorio, "sucesso": True}), 200
 
 def health_check():
-    db = get_db()
-    cursor = db.cursor()
-    cursor.execute("SELECT 1")
-    cursor.execute("SELECT COUNT(*) FROM produtos")
-    produtos = cursor.fetchone()[0]
-    cursor.execute("SELECT COUNT(*) FROM usuarios")
-    usuarios = cursor.fetchone()[0]
-    cursor.execute("SELECT COUNT(*) FROM pedidos")
-    pedidos = cursor.fetchone()[0]
-
+    health = models.get_health_status()
     return jsonify({
         "status": "ok",
-        "database": "connected",
-        "counts": {
-            "produtos": produtos,
-            "usuarios": usuarios,
-            "pedidos": pedidos
-        },
-
+        **health,
         "versao": "1.0.0",
-        "ambiente": "producao"
+        "ambiente": APP_ENV
     }), 200

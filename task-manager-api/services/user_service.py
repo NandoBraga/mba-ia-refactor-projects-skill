@@ -45,7 +45,7 @@ class UserService:
         password = data.get('password')
         role = data.get('role', 'user')
 
-        if not name:
+        if not isinstance(name, str) or not name.strip():
             raise ServiceError('Nome é obrigatório')
         if not email:
             raise ServiceError('Email é obrigatório')
@@ -57,7 +57,7 @@ class UserService:
             raise ServiceError('Senha deve ter no mínimo 4 caracteres')
         if User.query.filter_by(email=email).first():
             raise ServiceError('Email já cadastrado', 409)
-        if role not in self.VALID_ROLES:
+        if not isinstance(role, str) or role not in self.VALID_ROLES:
             raise ServiceError('Role inválido')
 
         user = User(name=name, email=email, role=role)
@@ -78,6 +78,8 @@ class UserService:
             raise ServiceError('Dados inválidos')
 
         if 'name' in data:
+            if not isinstance(data['name'], str) or not data['name'].strip():
+                raise ServiceError('Nome inválido')
             user.name = data['name']
         if 'email' in data:
             email = data['email']
@@ -93,10 +95,12 @@ class UserService:
                 raise ServiceError('Senha muito curta')
             user.set_password(password)
         if 'role' in data:
-            if data['role'] not in self.VALID_ROLES:
+            if not isinstance(data['role'], str) or data['role'] not in self.VALID_ROLES:
                 raise ServiceError('Role inválido')
             user.role = data['role']
         if 'active' in data:
+            if not isinstance(data['active'], bool):
+                raise ServiceError('Status ativo inválido')
             user.active = data['active']
 
         try:
@@ -150,7 +154,7 @@ class UserService:
             raise ServiceError('Dados inválidos')
         email = data.get('email')
         password = data.get('password')
-        if not email or not password:
+        if not isinstance(email, str) or not isinstance(password, str) or not email or not password:
             raise ServiceError('Email e senha são obrigatórios')
 
         user = User.query.filter_by(email=email).first()

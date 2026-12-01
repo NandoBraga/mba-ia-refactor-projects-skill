@@ -2,8 +2,32 @@
 
 Exemplos ilustrativos. Adapte nomes, versões, tratamento de erros e convenções ao projeto. Preserve contratos externos e prefira mudanças pequenas.
 
-## 1. Segredo hardcoded → configuração externa
+## Quality gate de refatoração
 
+Aplique os exemplos abaixo ao fluxo inteiro, não apenas ao arquivo inicialmente citado. Para cada finding confirmado, identifique a menor mudança que corrige a causa, atualize wiring e cubra o comportamento no teste adequado. Ao concluir, faça busca de regressão nos handlers e call sites relacionados.
+
+### Separação de camadas por stack
+
+- **Flask:** blueprint/rota extrai parâmetros e corpo HTTP, aplica autenticação/autorização de transporte, chama serviço/caso de uso e converte resultado/erro em resposta. Não abre conexão, chama SQL/ORM, faz commit/rollback, cria entidade, calcula regra de domínio ou monta agregações complexas. Coloque leitura/gravação em models/repository e coordenação/regra de negócio em service; mantenha o padrão de retorno e tratamento de erro do projeto.
+- **Express:** rota liga middleware e controller sem regra; controller converte HTTP para entrada do caso de uso e traduz saída/erro. Service coordena domínio/transação; repository concentra SQL/ORM. Não mova lógica para um service genérico sem coesão, nem crie camadas vazias.
+- **Handler excepcional ou administrativo** (health, reset, exportações, relatórios) segue a mesma fronteira. A presença de chave de admin/autenticação não justifica SQL ou regras inline na rota.
+
+### Integridade, validação e contratos
+
+- Agrupe gravações que formam uma única operação de negócio numa transação; defina rollback em qualquer falha e não reporte sucesso até o commit. Não crie entidades/efeitos colaterais antes de validar pré-condições e autorização. Considere concorrência e restrições existentes.
+- Valide forma, tipo, faixa e obrigatoriedade na fronteira; revalide invariantes no caso de uso quando outros chamadores puderem ignorar HTTP. Converta falhas de entrada para o erro/status já adotado pelo contrato.
+- Preserve métodos/paths, nomes e formatos de payload, status codes, autorização e semântica da persistência. Mudança incompatível (schema, endpoint ou política que bloqueia clientes válidos) exige identificar explicitamente o impacto e não deve ser introduzida como refatoração incidental.
+- Credenciais e PII não entram em logs/respostas. Segredos vêm de configuração externa e não devem aparecer em exemplos, testes, diffs ou relatórios; fixtures devem usar valores fictícios.
+
+### Fechamento de cada finding
+
+1. Associe a correção ao finding e faça mudança incremental.
+2. Atualize imports, composição e documentação de configuração/execução afetadas.
+3. Execute primeiro checks existentes (sintaxe/compilação, testes, boot e endpoint afetado), depois checks de regressão relacionados. Use banco/recursos temporários nos smoke checks.
+4. Reporte o comando exato e resultado observado. Se runtime, dependência, credencial ou serviço externo não existir, registre a limitação e não declare validação bem-sucedida por inferência.
+5. Mantenha como residual qualquer problema cujo contorno extrapole autorização, contrato ou disponibilidade de integração; documente o risco e o motivo.
+
+## 1. Segredo hardcoded → configuração externa
 Antes (Python): `app.secret_key = "abc123"`
 
 Depois: `app.secret_key = os.environ["APP_SECRET_KEY"]` (carregue e valide configuração na inicialização; segredo real fica em secret manager/env, nunca no repositório).

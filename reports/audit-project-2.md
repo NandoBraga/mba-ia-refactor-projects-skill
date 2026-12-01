@@ -1,86 +1,106 @@
-# Relatório de Auditoria Arquitetural — Projeto 2
+﻿# Relatório de Auditoria Arquitetural — Projeto 2
 
 - Projeto: `ecommerce-api-legacy`
-- Data: 2026-10-28
-- Stack: Node.js (runtime não especificado), Express `^4.18.2`, `sqlite3` `^5.1.6` (`package.json`)
-- Escopo: 4 arquivos de aplicação/configuração inspecionados (`package.json`, `src/app.js`, `src/AppManager.js`, `src/utils.js`)
-- Domínio: API LMS com checkout, matrículas e relatório financeiro
-- Arquitetura: inicialização em `app.js`; classe `AppManager` reúne schema/seeds, rotas, checkout, relatórios e exclusão; utilitários contêm configuração e estado global.
-- Banco: SQLite em memória (`src/AppManager.js:7`); dados reiniciam a cada processo.
-- Execução: `npm start` (`node src/app.js`); porta 3000 definida em `src/utils.js:6`.
+- Data: 2026-12-01
+- Stack e dependências resolvidas: Node.js runtime não identificado neste terminal; Express 4.22.1 e sqlite3 5.1.7 em `package-lock.json` e `node_modules`.
+- Escopo: 12 arquivos JavaScript e 2 manifests de código/configuração; também consultei `api.http`, README e skill. `node_modules` foi excluído do inventário. Não foi encontrada suíte de testes.
+- Domínio: LMS com usuários, cursos, matrículas, pagamentos e checkout.
+- Banco: SQLite; padrão em memória (`src/config/index.js:5`), alterável por `DB_PATH`.
+- Arquitetura: composition root em `src/app.js`; routes/controllers/services/repository, config e middleware separados. O banco fornece operações Promise; services implementam checkout, relatório e exclusão.
+- Limitação: `node` e `npm` não estão acessíveis pelo PATH desta sessão; versões resolvidas foram lidas do lockfile e dos pacotes instalados. A validação de execução depende de localizar o runtime.
+
+## Reauditoria reforçada — estado atual, 01/12/2026
+
+Protocolo percorreu routes → controllers → services → repository. Checkout ainda é simulador, e agora o risco aparece explicitamente como residual.
+
+| Severidade | Abertos |
+|---|---:|
+| CRITICAL | 0 |
+| HIGH | 1 |
+| MEDIUM | 1 |
+| LOW | 2 |
+| **Total** | **4** |
+
+Findings atuais detalhados em [`ecommerce-api-legacy/reports/audit-ecommerce-api-legacy.md`](../ecommerce-api-legacy/reports/audit-ecommerce-api-legacy.md): `P2-001` aprovação por prefixo do cartão; `P2-002` relatório sem limite; `P2-003` dependências transitivas deprecated; `P2-004` contexto insuficiente nos logs. Findings anteriores corrigidos não entram na contagem.
 
 ## Resumo
 
 | Severidade | Quantidade |
 |---|---:|
-| CRITICAL | 2 |
-| HIGH | 2 |
-| MEDIUM | 2 |
-| LOW | 2 |
-| **Total** | **8** |
+| CRITICAL | 0 |
+| HIGH | 1 |
+| MEDIUM | 6 |
+| LOW | 3 |
+| **Total** | **10** |
 
-## Findings
+## Findings — snapshot anterior à Fase 3
 
-### [CRITICAL] Segredos de produção e chave de pagamento hardcoded
-- Local: `src/utils.js:1-7`
-- Evidência: configuração inclui credencial de banco, senha, chave de gateway com prefixo `pk_live_` e usuário SMTP como literais.
-- Impacto: caso sejam credenciais reais, o histórico do repositório permite acesso indevido a serviços; a chave também é usada e registrada no fluxo de checkout.
-- Recomendação: tratar como comprometidas se reais, rotacionar fora deste código e carregar segredos de secret manager/configuração segura. O relatório omite os valores.
+### [HIGH] Checkout aprova cartão por prefixo sem validar pagamento em gateway
+- Local: `ecommerce-api-legacy/src/services/checkoutService.js:23-29`.
+- Evidência: o estado pago é escolhido somente com `String(card).startsWith('4')`; em seguida são persistidos matrícula e pagamento como aprovados. `PAYMENT_GATEWAY_KEY` não é usado nesse fluxo.
+- Impacto: qualquer entrada com esse prefixo é registrada como pagamento efetivado, sem autorização financeira.
+- Recomendação: integrar um gateway real e persistir pagamento apenas após confirmação assinada do provedor. Enquanto for um simulador, não tratar seu resultado como autorização de produção.
 
-### [CRITICAL] Dados de cartão e chave de gateway registrados em log
-- Local: `src/AppManager.js:43-46`
-- Evidência: `console.log` interpola o valor recebido em `card` e `config.paymentGatewayKey`.
-- Impacto: cartão e segredo de integração podem permanecer em logs acessíveis por mais tempo e a mais pessoas que o fluxo autorizado.
-- Recomendação: remover dados de cartão e segredos dos logs; usar identificadores/tokenização do provedor e logging redigido.
+### [MEDIUM] Seed cria usuário com senha conhecida no código
+- Local: `ecommerce-api-legacy/src/repositories/database.js:38-43`.
+- Evidência: inicialização de banco vazio cria um usuário de exemplo com senha literal, armazenada depois com scrypt.
+- Impacto: quem conhece a fonte pode autenticar como a conta de seed em instâncias recém-inicializadas.
+- Recomendação: exigir segredo de seed pelo ambiente ou gerar senha criptograficamente aleatória; não reutilizar credencial fixa.
 
-### [HIGH] Checkout aceita qualquer senha e usa pseudo-hash inseguro
-- Local: `src/AppManager.js:29-35`, `66-70`; `src/utils.js:17-23`
-- Evidência: senha `p` não é exigida na validação; quando ausente, recebe senha padrão; `badCrypto` repete Base64 e trunca o resultado, que não é algoritmo de hash de senha.
-- Impacto: criação de conta com credencial previsível e armazenamento resistente a ataque muito fraco; usuário existente também é selecionado somente por e-mail sem verificar senha.
-- Recomendação: exigir autenticação/credencial válida para contas existentes; usar hash próprio para senha com salt e fator de custo (biblioteca adequada), e eliminar senha padrão.
+### [MEDIUM] Checkout aceita senhas sem política mínima
+- Local: `ecommerce-api-legacy/src/services/checkoutService.js:6-8`.
+- Evidência: basta que `password` seja truthy; não há verificação de tipo ou comprimento mínimo antes de criar conta.
+- Impacto: credenciais muito curtas ou de tipo inválido são aceitas e podem causar falhas durante hashing/autenticação.
+- Recomendação: validar string e comprimento mínimo antes do uso.
 
-### [HIGH] Relatório administrativo sem proteção de acesso
-- Local: `src/AppManager.js:80-129`
-- Evidência: `GET /api/admin/financial-report` retorna receitas e estudantes e não verifica autenticação nem papel administrativo.
-- Impacto: informação financeira e dados de alunos ficam expostos a qualquer cliente com acesso à API.
-- Recomendação: exigir autenticação e autorização administrativa antes de consultar e serializar o relatório.
+### [MEDIUM] Hashing scrypt síncrono bloqueia o event loop
+- Local: `ecommerce-api-legacy/src/repositories/database.js:48-60`; chamadas em `database.js:40` e `checkoutService.js:19`.
+- Evidência: criação e verificação de senha usam `crypto.scryptSync()` em fluxos de requisição/inicialização.
+- Impacto: trabalho de CPU bloqueia o loop de eventos enquanto as senhas são derivadas/verificadas, reduzindo concorrência.
+- Recomendação: usar a API assíncrona `crypto.scrypt()` e comparar os buffers com `crypto.timingSafeEqual()`.
 
-### [MEDIUM] Consultas N+1 no relatório financeiro
-- Local: `src/AppManager.js:89-124`
-- Evidência: consulta matrículas por curso e, dentro do loop de matrículas, consulta usuário e pagamento separadamente.
-- Impacto: consultas crescem com a quantidade de cursos e matrículas, degradando a resposta.
-- Recomendação: buscar dados relacionados em lotes ou com JOIN e montar o relatório a partir dos resultados.
+### [MEDIUM] Checkout pode persistir usuário/matrícula sem pagamento completo
+- Local: `ecommerce-api-legacy/src/services/checkoutService.js:14-28`.
+- Evidência: conta nova é inserida antes da decisão de pagamento; os inserts de matrícula, pagamento e audit log não estão numa transação.
+- Impacto: pagamento recusado deixa usuário órfão; falha intermediária pode deixar matrícula sem pagamento.
+- Recomendação: decidir pagamento antes de persistir a conta e envolver os writes de sucesso numa transação com rollback.
 
-### [MEDIUM] `AppManager` concentra composição, persistência e lógica HTTP
-- Local: `src/AppManager.js:4-138`
-- Evidência: a classe inicializa banco e seeds, define schema e registra handlers com regras de checkout, pagamentos e relatórios.
-- Impacto: responsabilidades não podem ser testadas/alteradas isoladamente e erros de fluxo se misturam ao transporte.
-- Recomendação: separar composição e conexão, rotas/controllers e serviços de checkout/relatório; manter transações para matrícula e pagamento.
+### [MEDIUM] Relatório filtra todos os estudantes novamente para cada curso
+- Local: `ecommerce-api-legacy/src/services/reportService.js:10-16`.
+- Evidência: todos os estudantes são carregados e `students.filter()` percorre a coleção para cada curso.
+- Impacto: trabalho em memória cresce aproximadamente com o produto entre cursos e matrículas.
+- Recomendação: agrupar os estudantes uma vez com `Map` por `course_id` ou agregá-los na consulta.
 
-### [LOW] Nomes de variáveis opacos nos fluxos de domínio
-- Local: `src/AppManager.js:29-33` (baseline)
-- Evidência: identificadores como `u`, `e`, `p`, `cid` e `cc` não comunicavam o significado dos dados.
-- Impacto: aumenta o custo de leitura e revisão de regras de checkout e relatórios.
-- Recomendação: usar nomes semânticos; a extração em serviços/controllers eliminou os identificadores ambíguos desses fluxos.
+### [MEDIUM] Exclusão de usuário inexistente retorna confirmação de sucesso
+- Local: `ecommerce-api-legacy/src/services/userService.js:11-13`; resposta em `src/controllers/userController.js:4-5`.
+- Evidência: o resultado de `DELETE` é ignorado pelo controller, que sempre envia “Usuário deletado”.
+- Impacto: resposta afirma que a exclusão ocorreu mesmo quando nenhuma linha foi alterada.
+- Recomendação: verificar `changes` e responder 404 quando o usuário não existir.
 
-### [LOW] Estados de pagamento eram strings mágicas
-- Local: `src/AppManager.js:46,48,108` (baseline)
-- Evidência: estados `PAID` e `DENIED` eram comparados como literais em mais de um módulo.
-- Impacto: divergências de grafia podem causar inconsistência entre checkout e relatórios.
-- Recomendação: centralizar valores em constantes; corrigido em `src/config/paymentStatus.js`.
+### [LOW] Comparação de chave administrativa não é constante no tempo
+- Local: `ecommerce-api-legacy/src/routes/index.js:12-21`.
+- Evidência: as chaves são comparadas com `!==` em vez de comparação resistente a timing.
+- Impacto: sob condições de observação repetida, comparações podem revelar informação parcial da chave.
+- Recomendação: comparar buffers de mesmo tamanho com `crypto.timingSafeEqual()`.
 
-## APIs deprecated
+### [LOW] Handler de erro não registra falhas na configuração atual
+- Local: `ecommerce-api-legacy/src/middleware/errorHandler.js:1-3`; composição em `src/app.js:10-17`.
+- Evidência: o middleware só chama `req.log?.error`, mas o app não configura logger nem atribui `req.log`.
+- Impacto: a resposta 500 é segura, mas a falha fica sem registro operacional.
+- Recomendação: configurar logger central estruturado, sem registrar dados sensíveis.
 
-Nenhuma API deprecated foi confirmada nos arquivos inspecionados. O `package.json` usa ranges (`^`) e não foi feita resolução/consulta à versão efetivamente instalada; qualquer migração deve confirmar a versão travada em `package-lock.json` e a documentação correspondente.
+### [LOW] Lockfile mantém dependência transitiva marcada deprecated
+- Local: `ecommerce-api-legacy/package-lock.json:33-38`.
+- Evidência: `@npmcli/move-file@1.1.2` está marcada como deprecated e informa migração da funcionalidade para `@npmcli/fs`; é dependência transitiva opcional, não importada pela aplicação.
+- Impacto: a cadeia de build conserva pacote sem suporte, embora o app não o use diretamente.
+- Recomendação: revisar a dependência pai e atualizar a cadeia de build quando compatível; não substituir pacote transitivo manualmente.
 
-## Fase 3 — Refatoração e validação
+## APIs deprecated e pontos não confirmados
 
-- `AppManager` e `utils.js` foram substituídos por configuração, repositório, serviços, controllers e rotas.
-- Checkout usa `crypto.scryptSync`, não registra cartão/chave e exige senha.
-- Relatório financeiro usa consulta agrupada e exige `x-admin-key` configurado por ambiente.
-- Node.js 24.22.3/npm 11.19.1 e dependências instalados. Binding nativo `sqlite3` carregado explicitamente.
-- Sintaxe JavaScript passou; `createApp()` iniciou. Foram exercitados checkout válido (200) e inválido (400), relatório sem/com chave (401/200) e exclusão sem/com chave (401/200).
+- Não foram encontradas chamadas de API deprecated no código da aplicação.
+- A dependência transitiva opcional `@npmcli/move-file@1.1.2` tem aviso de depreciação no lockfile; a alternativa indicada ali é `@npmcli/fs`.
+- A versão do runtime Node não foi identificada nesta sessão; os testes e o boot ainda precisam ser executados com o runtime local.
 
-## Status da Fase 3
+## Fase 3
 
-Fase 3 executada após confirmação explícita. Boot e smoke checks de todos os endpoints registrados passaram.
+A solicitação do usuário autoriza a reexecução da Fase 3. Este relatório registra o snapshot anterior à refatoração; resultados e achados restantes estarão no relatório local da Fase 3.

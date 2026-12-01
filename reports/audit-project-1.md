@@ -1,95 +1,122 @@
-# Relatório de Auditoria Arquitetural — Projeto 1
+﻿# Relatório de Auditoria Arquitetural — Projeto 1
 
 - Projeto: `code-smells-project`
-- Data: 2026-10-28
-- Stack: Python; Flask 3.1.1; SQLite via `sqlite3` (requirements.txt e imports)
-- Escopo: 5 arquivos de aplicação/configuração inspecionados (`app.py`, `controllers.py`, `models.py`, `database.py`, `requirements.txt`)
-- Domínio: API de e-commerce (produtos, usuários, pedidos e vendas)
-- Arquitetura: monolítica; rotas e inicialização em `app.py`, handlers em `controllers.py`, consultas e regras de quatro domínios concentradas em `models.py`, conexão global em `database.py`.
-- Banco: SQLite, arquivo relativo `loja.db` (database.py:5)
-- Execução documentada: `python app.py`; Flask escuta em `0.0.0.0:5000`.
+- Data: 2026-12-01
+- Stack confirmada: Python 3.13.17, Flask 3.1.1, Flask-CORS 5.0.1 e SQLite 3.50.4 na `.venv`.
+- Escopo: 8 arquivos Python/configuração (`app.py`, `config.py`, `controllers.py`, `database.py`, `models.py`, `routes.py`, `requirements.txt`, `.env.example`); README e arquivos da skill consultados. Nenhum teste automatizado foi encontrado.
+- Domínio: API de e-commerce com produtos, usuários, pedidos, estoque e relatório de vendas.
+- Banco: SQLite em `DATABASE_PATH`; `loja.db` existe e foi preservado.
+- Arquitetura: `app.py` configura Flask; `routes.py` registra rotas; `controllers.py` trata HTTP e validações; `models.py` concentra SQL, persistência e partes do fluxo de pedidos; conexão única em `database.py`.
+- Execução documentada: `python app.py`, porta 5000. Versões instaladas e runtime SQLite não confirmados nesta fase.
+
+## Reauditoria reforçada — estado atual, 01/12/2026
+
+Inventário atual: 10 arquivos Python e 2 de configuração, mais a documentação/skill consultadas. O protocolo revisou handlers até serviços/persistência; `/admin/reset-db` delega a `models.reset_database()`.
+
+| Severidade | Abertos |
+|---|---:|
+| CRITICAL | 0 |
+| HIGH | 0 |
+| MEDIUM | 3 |
+| LOW | 2 |
+| **Total** | **5** |
+
+Após a Fase 3, `P1-001` teve o SQL extraído (resta apenas o risco LOW das contagens) e `P1-005` teve o fluxo movido para serviços (resta apenas simulação LOW). Estado final: 0 CRITICAL, 0 HIGH, 3 MEDIUM, 2 LOW (5). `P1-002`–`P1-004` permanecem. Detalhes em [`code-smells-project/reports/audit-code-smells-project.md`](../code-smells-project/reports/audit-code-smells-project.md).
 
 ## Resumo
 
 | Severidade | Quantidade |
 |---|---:|
-| CRITICAL | 2 |
+| CRITICAL | 1 |
 | HIGH | 3 |
-| MEDIUM | 2 |
-| LOW | 2 |
-| **Total** | **9** |
+| MEDIUM | 7 |
+| LOW | 1 |
+| **Total** | **12** |
 
-## Findings
+## Findings — snapshot anterior à Fase 3
 
-### [CRITICAL] Endpoint administrativo executa SQL arbitrário sem autenticação
-- Local: `app.py:47-78`
-- Evidência: `POST /admin/query` lê `sql` do JSON e passa o texto diretamente a `cursor.execute`; não há autenticação/autorização no handler. A rota também permite comandos de escrita e devolve mensagens de erro do banco.
-- Impacto: um cliente que alcance a rota pode consultar, alterar ou apagar dados e explorar o banco.
-- Recomendação: remover a rota de produção ou restringi-la a operação administrativa autenticada e autorizada; nunca aceitar SQL livre de uma requisição.
+### [CRITICAL] Quantidade inválida no checkout pode aumentar estoque e gerar total negativo
+- Local: `code-smells-project/controllers.py:163-180`; `code-smells-project/models.py:87-113`.
+- Evidência: o controller verifica apenas se a lista de itens não está vazia; o modelo compara estoque com a quantidade sem exigir inteiro positivo e subtrai a quantidade do estoque.
+- Impacto: quantidades negativas podem produzir pedido com valor negativo e aumentar o estoque.
+- Recomendação: validar estrutura, IDs inteiros e quantidades estritamente positivas antes de consultar ou alterar dados.
 
-### [CRITICAL] SQL Injection nas consultas construídas por concatenação
-- Local: `models.py:28`, `47-50`, `58-60`, `109-111`, `126-129`, `139-165`, `174`, `188-192`, `220`, `224`, `279-281`, `289-299`
-- Evidência: valores de usuário são concatenados em SQL, incluindo busca, criação/atualização, login e status de pedido.
-- Impacto: entradas com caracteres SQL podem alterar a consulta e comprometer dados ou autenticação.
-- Recomendação: substituir por placeholders parametrizados do `sqlite3` em todas as instruções; validar tipos e limites na fronteira HTTP.
+### [HIGH] Rotas expõem dados pessoais e operações de pedidos sem autenticação
+- Local: `code-smells-project/routes.py:11-26`.
+- Evidência: listagem de usuários, consulta de usuário, listagem/consulta de pedidos, atualização de status e relatório são registrados sem autenticação; apenas `/admin/reset-db` verifica chave.
+- Impacto: clientes podem consultar dados de usuários, pedidos e faturamento e alterar status de pedidos.
+- Recomendação: emitir token no login; restringir consultas ao dono do recurso ou admin e operações administrativas ao papel admin.
 
-### [HIGH] Senhas em texto puro e incluídas nas respostas de usuários
-- Local: `database.py:27-35`, `75-82`; `models.py:72-86`, `89-103`
-- Evidência: coluna `senha` recebe valores diretamente; `get_todos_usuarios` e `get_usuario_por_id` incluem o campo `senha` nos objetos retornados.
-- Impacto: listagem/consulta de usuários expõe credenciais e um vazamento do banco revela senhas utilizáveis.
-- Recomendação: armazenar hash com algoritmo apropriado para senhas, migrar credenciais, e excluir sempre o campo secreto dos serializadores e respostas.
+### [HIGH] Banco novo recebe credenciais privilegiadas previsíveis no código
+- Local: `code-smells-project/database.py:57-59,76-84`.
+- Evidência: ao inicializar banco vazio, o seed cria usuário admin e contas de demonstração com senhas literais, ainda que armazenadas com hash.
+- Impacto: quem conhece o repositório pode tentar credenciais conhecidas em uma instância recém-inicializada.
+- Recomendação: exigir senha inicial administrativa por ambiente e gerar segredos aleatórios para contas de demonstração.
 
-### [HIGH] Configuração sensível exposta e modo debug habilitado
-- Local: `app.py:7-8`, `47-57`, `59-78`, `80-88`; `controllers.py:264-292`
-- Evidência: há uma chave de sessão hardcoded; debug é ligado tanto na configuração quanto na chamada de `app.run`; `/health` devolve caminho local do banco, estado debug e valor da chave.
-- Impacto: vazamento de chave e detalhes de infraestrutura; debug pode expor informações internas e aumentar a superfície de ataque.
-- Recomendação: rotacionar a chave se for real, carregá-la de secret manager/configuração externa, remover campos sensíveis de health e desabilitar debug fora do desenvolvimento.
+### [HIGH] Lógica de domínio e persistência não estão isoladas por caso de uso
+- Local: `code-smells-project/controllers.py:19-52,55-83,96-113,127-190,202-216`; `code-smells-project/models.py:1-188`.
+- Evidência: controllers aplicam validações de produto/usuário/pedido e efeitos de notificação; `models.py` mistura SQL e operações de quatro domínios, incluindo o fluxo de checkout.
+- Impacto: regras não podem ser testadas isoladamente e mudanças de transporte e persistência ficam acopladas.
+- Recomendação: extrair casos de uso coesos para serviços e deixar controllers traduzirem HTTP; organizar persistência por domínio.
 
-### [HIGH] Endpoint de reset de banco sem autenticação
-- Local: `app.py:47` (baseline; movido para `routes.py`)
-- Evidência: `POST /admin/reset-db` apagava tabelas sem verificar identidade ou papel administrativo.
-- Impacto: qualquer cliente com acesso podia destruir os dados.
-- Recomendação: restringir a operação administrativa; agora exige `X-Admin-Key` e configuração `ADMIN_API_KEY`.
+### [MEDIUM] Carregamento de pedidos executa consulta de itens por pedido
+- Local: `code-smells-project/models.py:117-132`.
+- Evidência: `_pedidos` consulta itens dentro do loop de pedidos; o JOIN atual inclui produtos, mas não elimina a consulta repetida por pedido.
+- Impacto: uma listagem com N pedidos executa N+1 consultas.
+- Recomendação: buscar pedidos e itens em uma consulta com JOIN e agrupar linhas por pedido.
 
-### [MEDIUM] Padrão N+1 ao montar pedidos
-- Local: `models.py:171-201` e `203-233`
-- Evidência: para cada pedido consulta itens, e para cada item faz outra consulta para obter o nome do produto.
-- Impacto: quantidade de queries cresce com pedidos e itens, elevando latência e carga.
-- Recomendação: buscar itens/produtos em lote com JOIN e agrupar os resultados em memória.
+### [MEDIUM] Conexão SQLite global é compartilhada entre requisições concorrentes
+- Local: `code-smells-project/database.py:5-12`.
+- Evidência: `db_connection` global é reutilizada e aberta com `check_same_thread=False`; não há serialização de transações por requisição.
+- Impacto: operações concorrentes podem intercalar transações e causar falhas ou inconsistência.
+- Recomendação: usar conexão por contexto de requisição e fechá-la no teardown da aplicação.
 
-### [MEDIUM] Busca de preço devolvia erro interno para entrada inválida
-- Local: `controllers.py:115-121` (baseline)
-- Evidência: conversão direta de `preco_min`/`preco_max` podia lançar exceção e resultar em HTTP 500.
-- Impacto: entrada de cliente inválida era tratada como falha interna.
-- Recomendação: validar finitude e faixa e responder 400; corrigido.
+### [MEDIUM] Cadastro permite e-mails duplicados
+- Local: `code-smells-project/database.py:28-35`; `code-smells-project/models.py:73-80`.
+- Evidência: a coluna `usuarios.email` não tem restrição UNIQUE e `criar_usuario` não verifica duplicidade.
+- Impacto: login por e-mail pode selecionar conta ambígua e duplicar identidade.
+- Recomendação: rejeitar e-mails existentes e adicionar restrição/migração UNIQUE com tratamento de conflito.
 
-### [LOW] Responsabilidades de quatro domínios concentradas no módulo `models.py`
-- Local: `models.py:4-314`
-- Evidência: o mesmo módulo reúne consultas e transformação de produtos, usuários/autenticação, pedidos/estoque e relatório de vendas.
-- Impacto: mudanças e testes ficam acoplados entre domínios.
-- Recomendação: separar módulos/repositórios por domínio e mover fluxo de negócio para serviços/casos de uso, preservando os contratos atuais.
+### [MEDIUM] Cadastro aceita senhas sem comprimento mínimo
+- Local: `code-smells-project/controllers.py:127-140`.
+- Evidência: o controller verifica apenas se a senha não está vazia antes de criar a conta.
+- Impacto: credenciais de comprimento arbitrariamente curto facilitam adivinhação.
+- Recomendação: exigir uma política mínima coerente e validar no caso de uso de cadastro.
 
-### [LOW] Limites de desconto eram valores mágicos
-- Local: `models.py:257-261` (baseline)
-- Evidência: os limites `10000`, `5000` e `1000` definiam faixas de desconto diretamente na regra.
-- Impacto: alterar política comercial exige localizar e entender valores sem nome semântico.
-- Recomendação: declarar faixas nomeadas/configuráveis; corrigido com `SALES_DISCOUNT_TIERS`.
+### [MEDIUM] JSON ausente ou malformado pode resultar em HTTP 500
+- Local: `code-smells-project/controllers.py:145-151,202-207`; handler genérico em `code-smells-project/app.py:12-21`.
+- Evidência: login e atualização de status chamam `.get()` sem confirmar que o JSON é objeto.
+- Impacto: entrada inválida é tratada como falha interna.
+- Recomendação: validar objeto JSON na fronteira e responder HTTP 400.
 
+### [MEDIUM] Tipos inválidos de preço, estoque e nome podem causar erro interno
+- Local: `code-smells-project/controllers.py:31-44,71-80`.
+- Evidência: o código compara preço/estoque e mede nome sem validar os tipos recebidos.
+- Impacto: payloads com strings, listas ou booleanos podem produzir HTTP 500 em vez de erro de validação.
+- Recomendação: validar tipos, finitude de preço e limites antes das comparações.
 
-## APIs deprecated
+### [MEDIUM] Atualização de status responde sucesso para pedido inexistente
+- Local: `code-smells-project/controllers.py:202-216`; `code-smells-project/models.py:163-167`.
+- Evidência: `atualizar_status_pedido` ignora o número de linhas afetadas e o controller sempre retorna 200.
+- Impacto: cliente recebe confirmação falsa para operação não aplicada.
+- Recomendação: retornar resultado explícito da persistência e responder 404 quando nenhum pedido existir.
 
-Nenhuma API deprecated foi confirmada no escopo e nas versões declaradas. `sqlite3` é usado por meio da API padrão com versão fornecida pelo Python runtime, que não está especificado.
+### [MEDIUM] Consultas de listagem não têm paginação
+- Local: `code-smells-project/models.py:14-15,57-58,139-140`.
+- Evidência: produtos, usuários e pedidos são materializados integralmente com `fetchall()`.
+- Impacto: memória, latência e tamanho de resposta crescem junto com as tabelas.
+- Recomendação: adicionar paginação compatível com a API ou limites configuráveis.
 
-## Fase 3 — Refatoração e validação
+### [LOW] Health check informa ambiente de produção em qualquer configuração
+- Local: `code-smells-project/controllers.py:223-245`.
+- Evidência: o payload inclui `ambiente: producao` literal e contagens internas do banco.
+- Impacto: o indicador é impreciso e revela metadados operacionais desnecessários.
+- Recomendação: remover o campo fixo e manter health público mínimo, sem contagens.
 
-- Configuração externa criada em `code-smells-project/config.py`.
-- SQL arbitrário removido; consultas passaram a usar parâmetros.
-- Senhas passaram a usar hashes do Werkzeug e não aparecem nas respostas.
-- Pedidos usam `JOIN` para obter produtos.
-- `py_compile` e os endpoints `/health`, `/usuarios`, `/produtos` e `/login` passaram em banco temporário.
-- Exceções não esperadas dos controllers agora chegam ao handler central de `app.py`, que registra o erro no servidor e responde com mensagem genérica.
-- Revalidação em 24/11/2026 com Python 3.13.17 e ambiente virtual: compilação passou e todos os endpoints registrados foram exercitados em banco temporário, incluindo CRUD, login, pedidos, relatório, health, reset sem/com chave (401/200) e erro inesperado genérico (500 sem detalhe).
+## APIs deprecated e pontos não confirmados
 
-## Status da Fase 3
+Não foram encontradas chamadas explícitas a APIs deprecated no código inspecionado; versões de Python, Flask, Flask-CORS e SQLite foram confirmadas no ambiente virtual.
 
-Fase 3 executada após confirmação explícita. Alterações e validações estão descritas acima.
+## Fase 3
+
+A solicitação do usuário autorizou a reexecução da Fase 3. Este relatório registra o snapshot pré-refatoração; resultados e findings restantes estão em `code-smells-project/reports/phase-3-refactor-arch.md`.

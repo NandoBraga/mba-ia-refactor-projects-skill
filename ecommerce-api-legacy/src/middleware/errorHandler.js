@@ -1,5 +1,5 @@
 function errorHandler(error, req, res, next) {
-    req.log?.error({ err: error }, 'Request failed');
+    console.error('Request failed', { name: error.name, code: error.code });
     return res.status(500).send('Erro interno');
 }
 

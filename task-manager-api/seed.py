@@ -1,4 +1,6 @@
-"""Script para popular o banco com dados iniciais"""
+"""Script para popular o banco com dados iniciais."""
+import os
+import secrets
 from app import app, db
 from models.task import Task
 from models.user import User
@@ -7,35 +9,38 @@ from datetime import timedelta
 from utils.dates import utc_now_naive
 
 def seed_data():
-    with app.app_context():
+    admin_password = os.environ.get('SEED_ADMIN_PASSWORD')
+    if not admin_password:
+        raise RuntimeError('Defina SEED_ADMIN_PASSWORD antes de executar o seed')
+    if len(admin_password) < 12:
+        raise RuntimeError('SEED_ADMIN_PASSWORD deve ter pelo menos 12 caracteres')
 
-        Task.query.delete()
-        User.query.delete()
-        Category.query.delete()
-        db.session.commit()
+    with app.app_context():
+        if Task.query.first() or User.query.first() or Category.query.first():
+            raise RuntimeError('Seed interrompido: o banco já contém dados')
 
         u1 = User()
         u1.name = 'João Silva'
         u1.email = 'joao@email.com'
-        u1.set_password('1234')
+        u1.set_password(admin_password)
         u1.role = 'admin'
         db.session.add(u1)
 
         u2 = User()
         u2.name = 'Maria Santos'
         u2.email = 'maria@email.com'
-        u2.set_password('abcd')
+        u2.set_password(secrets.token_urlsafe(32))
         u2.role = 'user'
         db.session.add(u2)
 
         u3 = User()
         u3.name = 'Pedro Oliveira'
         u3.email = 'pedro@email.com'
-        u3.set_password('pass')
+        u3.set_password(secrets.token_urlsafe(32))
         u3.role = 'manager'
         db.session.add(u3)
 
-        db.session.commit()
+        db.session.flush()
 
         c1 = Category()
         c1.name = 'Backend'
@@ -61,7 +66,7 @@ def seed_data():
         c4.color = '#e67e22'
         db.session.add(c4)
 
-        db.session.commit()
+        db.session.flush()
 
         tasks_data = [
             {'title': 'Implementar autenticação JWT', 'description': 'Adicionar autenticação real com JWT', 'status': 'pending', 'priority': 1, 'user_id': u1.id, 'category_id': c1.id, 'due_date': utc_now_naive() - timedelta(days=3)},

@@ -1,7 +1,7 @@
 from flask import Flask, jsonify
 from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
-from database import get_db
+from database import close_db, get_db
 from config import CORS_ORIGINS, DEBUG, SECRET_KEY
 from routes import register_routes
 
@@ -13,6 +13,11 @@ if CORS_ORIGINS:
     CORS(app, origins=CORS_ORIGINS)
 
 register_routes(app)
+
+
+@app.teardown_appcontext
+def close_database_connection(_error):
+    close_db()
 
 
 @app.errorhandler(Exception)
@@ -38,8 +43,8 @@ def index():
     })
 
 if __name__ == "__main__":
-
-    get_db()
+    with app.app_context():
+        get_db()
     print("=" * 50)
     print("SERVIDOR INICIADO")
     print("Rodando em http://localhost:5000")

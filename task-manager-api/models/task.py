@@ -1,6 +1,4 @@
 from database import db
-from datetime import datetime
-import json
 from utils.dates import utc_now_naive
 
 DEFAULT_PRIORITY = 3
@@ -45,9 +43,7 @@ class Task(db.Model):
         return new_status in valid
 
     def validate_priority(self, p):
-        if MIN_PRIORITY <= p <= MAX_PRIORITY:
-            return True
-        return False
+        return MIN_PRIORITY <= p <= MAX_PRIORITY
 
     def is_overdue(self):
         if self.due_date:

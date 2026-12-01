@@ -145,6 +145,15 @@ class TaskService:
         db.session.commit()
 
     def search(self, query='', status='', priority='', user_id='', actor=None):
+        try:
+            priority = int(priority) if priority else None
+        except (TypeError, ValueError) as error:
+            raise ServiceError('Prioridade inválida') from error
+        try:
+            user_id = int(user_id) if user_id else None
+        except (TypeError, ValueError) as error:
+            raise ServiceError('Usuário inválido') from error
+
         tasks = Task.query
         if actor and not is_privileged(actor):
             tasks = tasks.filter(Task.user_id == actor.id)
@@ -152,10 +161,10 @@ class TaskService:
             tasks = tasks.filter(db.or_(Task.title.like(f'%{query}%'), Task.description.like(f'%{query}%')))
         if status:
             tasks = tasks.filter(Task.status == status)
-        if priority:
-            tasks = tasks.filter(Task.priority == int(priority))
-        if user_id:
-            tasks = tasks.filter(Task.user_id == int(user_id))
+        if priority is not None:
+            tasks = tasks.filter(Task.priority == priority)
+        if user_id is not None:
+            tasks = tasks.filter(Task.user_id == user_id)
         return [self._serialize(task) for task in tasks.all()]
 
     def stats(self, actor):

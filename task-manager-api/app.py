@@ -7,7 +7,7 @@ from routes.task_routes import task_bp
 from routes.user_routes import user_bp
 from routes.report_routes import report_bp
 from services.service_error import ServiceError
-import os, sys, json, datetime
+from utils.dates import utc_now_naive
 
 app = Flask(__name__)
 
@@ -39,7 +39,7 @@ def handle_unexpected_error(error):
 
 @app.route('/health')
 def health():
-    return {'status': 'ok', 'timestamp': str(datetime.datetime.now())}
+    return {'status': 'ok', 'timestamp': f'{utc_now_naive().isoformat()}Z'}
 
 @app.route('/')
 def index():
